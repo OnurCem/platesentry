@@ -24,6 +24,7 @@ DEFAULTS: Dict[str, Any] = {
     "failures_to_alert": 3,
     "min_confidence": 0.6,
     "use_reference": True,     # download the job's 3MF and show its preview to the model
+    "record_frames": False,    # save analyzed frames to <data_dir>/dataset for labeling and evaluation
     # Actions
     "auto_pause": False,       # only works in LAN Only Mode + Developer Mode (see README)
     "ntfy_topic": "",

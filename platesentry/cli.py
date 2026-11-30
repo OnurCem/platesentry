@@ -4,6 +4,7 @@
   platesentry --snapshot frame.jpg         connection test: save one camera frame
   platesentry --test-image photo.jpg       run the model on a photo
   platesentry --project "Job name"         find, download and read a job's 3MF
+  platesentry --eval data/dataset          evaluate models on labeled frames
 """
 
 import argparse
@@ -16,7 +17,9 @@ from typing import Any, Dict, Optional
 from . import __version__
 from .camera import PrinterCamera
 from .config import load_config
+from .dataset import load_labeled
 from .detector import OllamaDetector
+from .evaluate import evaluate, markdown_table, save_results
 from .ftps import PrinterFiles
 from .monitor import Monitor, fetch_project
 from .project import expected_height, read_project
@@ -85,6 +88,27 @@ def cmd_project(cfg: Dict[str, Any], name: str) -> int:
     return 0
 
 
+def cmd_eval(cfg: Dict[str, Any], root: str, models: Optional[str], ablate: bool, no_reference: bool) -> int:
+    rows = load_labeled(root)
+    if not rows:
+        log.error("No labeled rows in %s/labels.csv (set the label column to ok or failure)", root)
+        return 1
+    names = [m.strip() for m in (models or cfg["model"]).split(",") if m.strip()]
+    failures = sum(r["label"].strip().lower() == "failure" for r in rows)
+    print("Evaluating %d frames (%d failures) with %s" % (len(rows), failures, ", ".join(names)))
+
+    def make_analyzer(model: str):
+        return OllamaDetector(model, cfg["ollama_url"]).analyze
+
+    results = evaluate(rows, root, names, make_analyzer, cfg["min_confidence"], ablate_reference=ablate,
+                       use_reference=not no_reference)
+    print()
+    print(markdown_table(results))
+    print()
+    print("Per-frame predictions saved to", save_results(results, root, cfg["min_confidence"]))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="platesentry",
                                  description="Local print-failure detection for Bambu Lab printers")
@@ -94,6 +118,10 @@ def main() -> int:
     ap.add_argument("--reference", metavar="3MF", help="with --test-image: 3MF to use as reference")
     ap.add_argument("--layer", metavar="N/TOTAL", help="with --test-image: progress, e.g. 120/300")
     ap.add_argument("--project", metavar="JOB", help="read a job's 3MF (printer or local file) and exit")
+    ap.add_argument("--eval", metavar="DATASET_DIR", help="evaluate models on a labeled dataset and exit")
+    ap.add_argument("--models", metavar="M1,M2", help="with --eval: models to compare (default: config model)")
+    ap.add_argument("--ablate-reference", action="store_true", help="with --eval: run with and without the 3MF")
+    ap.add_argument("--no-reference", action="store_true", help="with --eval: do not use the 3MF reference")
     ap.add_argument("--no-web", action="store_true", help="do not start the web UI")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
@@ -102,6 +130,8 @@ def main() -> int:
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     cfg = load_config(args.config)
 
+    if args.eval:
+        return cmd_eval(cfg, args.eval, args.models, args.ablate_reference, args.no_reference)
     if args.test_image:
         return cmd_test_image(cfg, args.test_image, args.reference, args.layer)
     if args.project and os.path.isfile(args.project):

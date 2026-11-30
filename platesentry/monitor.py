@@ -9,6 +9,7 @@ import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
 from .camera import PrinterCamera
+from .dataset import FrameRecorder
 from .detector import OllamaDetector
 from .ftps import PrinterFiles
 from .notify import Notifier
@@ -79,6 +80,7 @@ class Monitor:
             from .printer import PrinterStatus
             self.printer = PrinterStatus(cfg["printer_ip"], cfg["access_code"], cfg["serial"], cfg["mqtt_port"])
         self.detector = OllamaDetector(cfg["model"], cfg["ollama_url"])
+        self.recorder = FrameRecorder(os.path.join(self.data_dir, "dataset")) if cfg["record_frames"] else None
         self.notifier = Notifier(cfg["ntfy_topic"], cfg["ntfy_server"])
 
         self.lock = threading.Lock()
@@ -258,6 +260,11 @@ class Monitor:
 
         with open(os.path.join(self.data_dir, "latest.jpg"), "wb") as f:
             f.write(frame)
+        if self.recorder:
+            try:
+                self.recorder.record(frame, status, ref.get("path") if ref else None, res, self.cfg["model"], dt)
+            except OSError as exc:
+                log.warning("Could not record frame: %s", exc)
         log.info("[layer %s/%s] %s %s (%.2f, %.1f s) - %s", status.get("layer"), status.get("total_layers"),
                  res.get("verdict"), res.get("problem"), res.get("confidence", 0), dt, res.get("reason"))
 

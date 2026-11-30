@@ -43,8 +43,8 @@ def _gcode_header(zf: zipfile.ZipFile, name: str) -> Dict[str, float]:
 
 
 def read_project(path: str, gcode_file: str = "") -> Dict[str, Any]:
-    """Returns {plate, thumbnail (PNG bytes), max_z_mm, total_layers, objects}."""
-    info: Dict[str, Any] = {"plate": None, "thumbnail": None, "max_z_mm": None,
+    """Returns {path, plate, thumbnail (PNG bytes), max_z_mm, total_layers, objects}."""
+    info: Dict[str, Any] = {"path": path, "plate": None, "thumbnail": None, "max_z_mm": None,
                             "total_layers": None, "objects": []}
     with zipfile.ZipFile(path) as zf:
         names = zf.namelist()

@@ -1,19 +1,41 @@
 # PlateSentry
 
-Local, free print-failure detection for Bambu Lab 3D printers.
+[![tests](https://github.com/OnurCem/platesentry/actions/workflows/tests.yml/badge.svg)](https://github.com/OnurCem/platesentry/actions/workflows/tests.yml)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-PlateSentry reads frames from your printer's built-in camera and has a vision model running on your own computer ([Ollama](https://ollama.com)) check them for spaghetti, detached parts, nozzle blobs and air printing. When it sees a problem several times in a row, it notifies you. Nothing is sent to a cloud service, and there is no subscription.
+**A night watch for your Bambu Lab printer.** A local vision-language model watches the built-in camera and tells you when a print turns into spaghetti, comes loose or starts printing into thin air. It is free and private: nothing leaves your computer.
 
 > PlateSentry is an independent project. It is not affiliated with, endorsed by or supported by Bambu Lab. "Bambu Lab" is a trademark of its owner.
 
+## How it works
+
+```mermaid
+flowchart LR
+    A[Printer camera] --> D
+    B[Printer status<br/>MQTT] --> G{Printing and<br/>past first layers?}
+    G -->|yes| D[Local VLM<br/>via Ollama]
+    C[Job 3MF:<br/>slicer preview,<br/>expected height] --> D
+    D -->|ok / failure / uncertain<br/>+ confidence + reason| F[N failures<br/>in a row]
+    F --> N[Notification]
+```
+
+- **Zero-shot vision-language model, run locally.** No training data and no cloud API; any Ollama vision model can be used (default `gemma3:4b`).
+- **Structured, constrained output.** A JSON schema with enums at temperature 0, including an explicit `uncertain` answer so the model can abstain when the camera cannot see the part.
+- **Conditioned on the job.** The job's 3MF is pulled from the printer, and the model gets the slicer's preview of the finished parts and how tall they should be by now.
+- **Gated by the printer's state machine.** No analysis during heating, leveling or the first layers.
+- **Temporal filtering.** A confidence threshold and N failures in a row are needed before an alert, which trades a few minutes of delay for far fewer false alarms.
+- **Measurable.** Frames can be recorded, labeled and replayed through several models, with and without the reference, to compare precision, recall and latency ([evaluation](#evaluation)).
+
+The reasoning behind these choices, and what testing on a real printer changed, is in **[docs/DESIGN.md](docs/DESIGN.md)**.
+
 ## Features
 
-- Live camera view, print progress and check history in a local web UI
-- Failure detection with a local vision model (default: `gemma3:4b`)
-- Uses the job's 3MF as a reference: the model sees the slicer preview of the finished parts and how tall they should be by now
-- Skips preparation (heating, bed leveling, ...) and the first layers, when there is nothing useful to see
+- Live camera view, print progress, reference preview and check history (with the model's reasons) in a local web UI
+- Detects spaghetti, detached parts, nozzle blobs and air printing
 - Notifications through macOS Notification Center and/or [ntfy](https://ntfy.sh) (free push to your phone)
 - Works with the printer in normal cloud mode; Bambu Handy and Bambu Studio keep working
+- Talks to the printer directly over the local network: camera, MQTT and FTPS
 
 ## Compatibility
 
@@ -25,14 +47,14 @@ PlateSentry reads frames from your printer's built-in camera and has a vision mo
 
 Reports for untested models are very welcome. Please open an issue.
 
-What works in each printer mode (tested on a P1S):
+What works in each printer mode:
 
-| | Cloud mode (default) | LAN Only Mode + Developer Mode |
+| | Cloud mode (default, tested on a P1S) | LAN Only Mode + Developer Mode (not tested yet) |
 |---|---|---|
-| Camera | Yes | Yes |
-| Printer status (MQTT) | Yes | Yes |
-| Reading the job's 3MF (FTPS) | Yes | Yes |
-| Pausing the print | **No**: the printer rejects it (`0x05024007`) | Yes |
+| Camera | Yes | Expected |
+| Printer status (MQTT) | Yes | Expected |
+| Reading the job's 3MF (FTPS) | Yes | Expected |
+| Pausing the print | **No**: the printer rejects it (`0x05024007`) | Expected (third-party control is what Developer Mode is for) |
 | Bambu Handy remote access | Yes | No |
 
 In cloud mode PlateSentry only **notifies** you; you pause from Bambu Handy or the printer's screen.
@@ -103,7 +125,7 @@ Then open **http://localhost:8080**.
 
 Your computer must stay awake while it monitors a print; PlateSentry does not prevent sleep.
 
-## How it works
+## The monitoring loop
 
 Every `check_interval_sec` seconds, while the printer is printing:
 
@@ -132,7 +154,8 @@ Flagged frames are saved in `data/alerts/`, the latest analyzed frame in `data/l
 | `failures_to_alert` | `3` | Failures in a row before alerting |
 | `min_confidence` | `0.6` | Minimum model confidence to count a failure |
 | `use_reference` | `true` | Download the job's 3MF and use it as a reference |
-| `auto_pause` | `false` | Pause on alert. Only works in LAN Only Mode + Developer Mode |
+| `record_frames` | `false` | Save every analyzed frame to `data/dataset/` for labeling and evaluation |
+| `auto_pause` | `false` | Pause on alert. Needs LAN Only Mode + Developer Mode; cloud mode rejects it |
 | `ntfy_topic` | | ntfy topic for phone push; pick a long random name, topics are public |
 | `ntfy_server` | `https://ntfy.sh` | ntfy server (can be self-hosted) |
 | `data_dir` | `data` | Where frames and 3MF files are stored |
@@ -159,7 +182,24 @@ platesentry [--config FILE] [--no-web] [-v]
 platesentry --snapshot FILE                 save one camera frame and exit
 platesentry --test-image FILE [--reference 3MF] [--layer N/TOTAL]
 platesentry --project JOB_NAME_OR_3MF       read a job's 3MF and save its preview
+platesentry --eval DIR [--models M1,M2] [--ablate-reference] [--no-reference]
 ```
+
+## Evaluation
+
+Small local models make mistakes, so changes to the prompt or the model should be measured. PlateSentry can turn real prints into an evaluation set:
+
+1. Set `"record_frames": true`. Every analyzed frame is saved to `data/dataset/frames/`, with a row in `data/dataset/labels.csv` (job, layer, progress, the job's 3MF, and the live prediction).
+2. Label the rows: set `label` to `ok`, `failure` or `skip`, and optionally `problem` (`spaghetti`, `detached`, `blob`, `air_printing`, `other`).
+3. Replay the labeled frames through one or more models:
+
+```bash
+.venv/bin/platesentry --eval data/dataset --models gemma3:4b,qwen2.5vl:3b --ablate-reference
+```
+
+The output is a table with precision, recall, F1, false-alarm rate, abstention (`uncertain`) rate, problem-type accuracy and p95 latency for each model, with and without the 3MF reference. Every prediction is saved to `eval-<timestamp>.json` for error analysis. A frame counts as flagged exactly as in the live monitor (`failure` with at least `min_confidence`).
+
+Results on real prints will be published in [docs/DESIGN.md](docs/DESIGN.md#evaluation) once enough frames are labeled.
 
 ## Security and privacy
 
