@@ -1,7 +1,7 @@
 # PlateSentry
 
 [![tests](https://github.com/OnurCem/platesentry/actions/workflows/tests.yml/badge.svg)](https://github.com/OnurCem/platesentry/actions/workflows/tests.yml)
-![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **A night watch for your Bambu Lab printer.** A local vision-language model watches the built-in camera and tells you when a print turns into spaghetti, comes loose or starts printing into thin air. It is free and private: nothing leaves your computer.
@@ -61,7 +61,7 @@ In cloud mode PlateSentry only **notifies** you; you pause from Bambu Handy or t
 
 ## Requirements
 
-- macOS or Linux (Windows should work too but is untested), with Python 3.9 or newer
+- macOS or Linux (Windows should work too but is untested), with Python 3.11 or newer. The `python3` that ships with macOS is 3.9; install a current one with `brew install python` or from [python.org](https://www.python.org/downloads/)
 - [Ollama](https://ollama.com) and a vision model. About 4 GB of free RAM is enough for `gemma3:4b`
 - The computer must reach the printer on the local network
 - For X1/H2/P2S printers: [ffmpeg](https://ffmpeg.org)
