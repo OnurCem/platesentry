@@ -1,0 +1,19 @@
+# Local configuration (contains the printer's access code)
+config.json
+
+# Runtime data: camera frames, downloaded 3MF files
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+.claude/

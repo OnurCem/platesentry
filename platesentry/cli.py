@@ -1,0 +1,130 @@
+"""Command-line entry point.
+
+  platesentry                              start monitoring and the web UI
+  platesentry --snapshot frame.jpg         connection test: save one camera frame
+  platesentry --test-image photo.jpg       run the model on a photo
+  platesentry --project "Job name"         find, download and read a job's 3MF
+"""
+
+import argparse
+import json
+import logging
+import os
+import time
+from typing import Any, Dict, Optional
+
+from . import __version__
+from .camera import PrinterCamera
+from .config import load_config
+from .detector import OllamaDetector
+from .ftps import PrinterFiles
+from .monitor import Monitor, fetch_project
+from .project import expected_height, read_project
+
+log = logging.getLogger("platesentry")
+
+
+def wait_for_frame(cam: PrinterCamera, timeout: float = 30.0) -> Optional[bytes]:
+    end = time.time() + timeout
+    while time.time() < end:
+        frame, _ = cam.latest()
+        if frame:
+            return frame
+        time.sleep(0.5)
+    return None
+
+
+def cmd_snapshot(cfg: Dict[str, Any], out: str) -> int:
+    cam = PrinterCamera(cfg["printer_ip"], cfg["access_code"], cfg["camera"], cfg["camera_port"])
+    cam.start()
+    frame = wait_for_frame(cam)
+    cam.stop()
+    if not frame:
+        log.error("No frame within 30 s. Check the IP address, access code and network access.")
+        return 1
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "wb") as f:
+        f.write(frame)
+    print("Saved %s (%d KB)" % (out, len(frame) // 1024))
+    return 0
+
+
+def cmd_test_image(cfg: Dict[str, Any], path: str, reference: Optional[str], layer: Optional[str]) -> int:
+    with open(path, "rb") as f:
+        jpeg = f.read()
+    ref = read_project(reference) if reference else None
+    status, height = None, None
+    if layer:
+        cur, total = (int(x) for x in layer.split("/"))
+        status = {"layer": cur, "total_layers": total, "percent": round(100 * cur / total)}
+        height = expected_height(ref, cur, total)
+    det = OllamaDetector(cfg["model"], cfg["ollama_url"])
+    t = time.time()
+    print(json.dumps(det.analyze(jpeg, status, ref, height), ensure_ascii=False, indent=2))
+    print("took %.1f s" % (time.time() - t))
+    return 0
+
+
+def cmd_project(cfg: Dict[str, Any], name: str) -> int:
+    if os.path.isfile(name):
+        info = read_project(name)
+    else:
+        files = PrinterFiles(cfg["printer_ip"], cfg["access_code"], cfg["ftp_port"])
+        print("3MF files on the printer:")
+        for n in sorted(files.list_projects()):
+            print("  ", n)
+        info = fetch_project(cfg, name, "", os.path.join(cfg["data_dir"], "jobs"))
+    thumb = info.pop("thumbnail", None)
+    print(json.dumps(info, ensure_ascii=False, indent=2))
+    if thumb:
+        os.makedirs(cfg["data_dir"], exist_ok=True)
+        out = os.path.join(cfg["data_dir"], "reference.png")
+        with open(out, "wb") as f:
+            f.write(thumb)
+        print("Preview saved to", out)
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="platesentry",
+                                 description="Local print-failure detection for Bambu Lab printers")
+    ap.add_argument("--config", default="config.json", help="config file (default: config.json)")
+    ap.add_argument("--snapshot", metavar="FILE", help="save one camera frame and exit")
+    ap.add_argument("--test-image", metavar="FILE", help="analyze a photo and exit")
+    ap.add_argument("--reference", metavar="3MF", help="with --test-image: 3MF to use as reference")
+    ap.add_argument("--layer", metavar="N/TOTAL", help="with --test-image: progress, e.g. 120/300")
+    ap.add_argument("--project", metavar="JOB", help="read a job's 3MF (printer or local file) and exit")
+    ap.add_argument("--no-web", action="store_true", help="do not start the web UI")
+    ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    cfg = load_config(args.config)
+
+    if args.test_image:
+        return cmd_test_image(cfg, args.test_image, args.reference, args.layer)
+    if args.project and os.path.isfile(args.project):
+        return cmd_project(cfg, args.project)
+    if not cfg["printer_ip"] or not cfg["access_code"]:
+        log.error("printer_ip and access_code are required in %s", args.config)
+        return 2
+    if args.project:
+        return cmd_project(cfg, args.project)
+    if args.snapshot:
+        return cmd_snapshot(cfg, args.snapshot)
+
+    monitor = Monitor(cfg)
+    server = None
+    if not args.no_web:
+        from .web import start_web
+        server = start_web(monitor, cfg["web_host"], cfg["web_port"])
+    try:
+        monitor.run()
+    except KeyboardInterrupt:
+        log.info("Stopped")
+        monitor.stop_event.set()
+    finally:
+        if server:
+            server.shutdown()
+    return 0

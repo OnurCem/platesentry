@@ -1,0 +1,14 @@
+{
+  "printer_ip": "192.168.1.50",
+  "access_code": "12345678",
+  "serial": "01P00A000000000",
+  "camera": "auto",
+  "model": "gemma3:4b",
+  "check_interval_sec": 45,
+  "min_layer": 2,
+  "failures_to_alert": 3,
+  "min_confidence": 0.6,
+  "use_reference": true,
+  "auto_pause": false,
+  "ntfy_topic": ""
+}

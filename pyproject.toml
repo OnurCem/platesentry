@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "platesentry"
+dynamic = ["version"]
+description = "Local, free print-failure detection for Bambu Lab 3D printers"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = ["paho-mqtt>=2.0,<3"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Printing",
+]
+
+[project.scripts]
+platesentry = "platesentry.cli:main"
+
+[tool.setuptools]
+packages = ["platesentry"]
+
+[tool.setuptools.dynamic]
+version = { attr = "platesentry.__version__" }
+
+[tool.setuptools.package-data]
+platesentry = ["web_ui.html"]

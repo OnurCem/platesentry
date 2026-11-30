@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlateSentry</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f4f2; --panel: #ffffff; --line: #e3e3df; --text: #1c1c1a; --muted: #6d6d68;
+    --accent: #1f7a4d; --ok: #1f7a4d; --ok-bg: #e3f3ea; --bad: #c0362c; --bad-bg: #fbe7e5;
+    --warn: #a36500; --warn-bg: #fbf0dc; --idle-bg: #ececea;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --panel: #1e1e1c; --line: #2f2f2c; --text: #ececea; --muted: #9a9a94;
+      --accent: #4cc285; --ok: #4cc285; --ok-bg: #1b3326; --bad: #ff7066; --bad-bg: #3d1c19;
+      --warn: #f0b04a; --warn-bg: #3a2c12; --idle-bg: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+           padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+          background: var(--idle-bg); color: var(--muted); font-size: 13px; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px; display: grid; gap: 20px;
+         grid-template-columns: minmax(0, 1fr) 340px; }
+  main > * { min-width: 0; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+             margin: 0 0 12px; font-weight: 600; }
+  .camera { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); overflow: hidden; }
+  .camera img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .camera .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #aaa; text-align: center; padding: 20px; }
+  .camera .badge { position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 6px;
+                   font-size: 13px; font-weight: 600; background: rgba(0,0,0,.6); color: #fff; }
+  .camera .badge.bad { background: var(--bad); }
+  .side { display: grid; gap: 20px; align-content: start; }
+  .job { font-weight: 600; word-break: break-word; margin-bottom: 4px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .bar { height: 8px; background: var(--idle-bg); border-radius: 99px; overflow: hidden; margin: 12px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .ref { display: flex; gap: 12px; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .ref img { width: 72px; height: 72px; object-fit: contain; border-radius: 8px; background: var(--idle-bg); flex: none; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .switch { position: relative; width: 44px; height: 26px; flex: none; }
+  .switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--line); transition: .2s; }
+  .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px;
+                        border-radius: 50%; background: #fff; transition: .2s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(18px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .streak { display: flex; gap: 4px; }
+  .streak i { width: 14px; height: 14px; border-radius: 4px; background: var(--idle-bg); }
+  .streak i.on { background: var(--bad); }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 10px 14px; cursor: pointer; width: 100%;
+           background: var(--bad); color: #fff; font-weight: 600; margin-top: 12px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .error { margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: var(--bad-bg); color: var(--bad); font-size: 13px; }
+  .wide { grid-column: 1 / -1; }
+  table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: var(--ok-bg); color: var(--ok); }
+  .tag.failure { background: var(--bad-bg); color: var(--bad); }
+  .tag.uncertain { background: var(--warn-bg); color: var(--warn); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .gallery a { display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); color: inherit; text-decoration: none; }
+  .gallery img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #000; }
+  .gallery span { display: block; padding: 6px 8px; font-size: 12px; color: var(--muted); }
+  .none { color: var(--muted); font-size: 14px; padding: 8px 0; }
+  dialog { border: 0; padding: 0; background: transparent; max-width: 95vw; }
+  dialog::backdrop { background: rgba(0,0,0,.8); }
+  dialog img { max-width: 95vw; max-height: 85vh; display: block; border-radius: 8px; }
+  dialog p { color: #fff; text-align: center; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PlateSentry</h1>
+  <div class="pills">
+    <span class="pill" id="p-printer">Printer</span>
+    <span class="pill" id="p-camera">Camera</span>
+    <span class="pill" id="p-model">Model</span>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="camera">
+      <img id="cam" alt="Live camera view">
+      <div class="empty" id="cam-empty" hidden>Waiting for the camera…<br>Check the IP address, access code and network access.</div>
+      <div class="badge" id="badge" hidden></div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>Print</h2>
+      <div class="job" id="job">—</div>
+      <div class="muted" id="state">—</div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="stats">
+        <div class="stat"><span class="muted">Progress</span><b id="pct">—</b></div>
+        <div class="stat"><span class="muted">Layer</span><b id="layer">—</b></div>
+        <div class="stat"><span class="muted">Remaining</span><b id="remain">—</b></div>
+      </div>
+      <div class="ref">
+        <img id="ref-img" alt="Slicer preview" hidden>
+        <div>
+          <div class="muted">Reference (3MF)</div>
+          <div id="ref-status">—</div>
+          <div class="muted" id="ref-height"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Monitoring</h2>
+      <div class="row">
+        <label for="mon">Failure detection</label>
+        <span class="switch"><input type="checkbox" id="mon" role="switch"><span></span></span>
+      </div>
+      <div class="row">
+        <span>Failures in a row</span>
+        <span class="streak" id="streak" aria-live="polite"></span>
+      </div>
+      <div class="row">
+        <span>Auto pause</span>
+        <span class="muted" id="autopause">—</span>
+      </div>
+      <div class="row">
+        <span>Last check</span>
+        <span class="muted" id="last">—</span>
+      </div>
+      <button id="pause">Pause print</button>
+      <div class="error" id="err" hidden></div>
+    </div>
+  </aside>
+
+  <section class="card wide">
+    <h2>Recent checks</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Time</th><th>Layer</th><th>Result</th><th>Confidence</th><th>Reason</th></tr></thead>
+        <tbody id="hist"></tbody>
+      </table>
+    </div>
+    <div class="none" id="hist-none">No checks yet. Frames are analyzed only while a print is running.</div>
+  </section>
+
+  <section class="card wide">
+    <h2>Flagged frames</h2>
+    <div class="gallery" id="gallery"></div>
+    <div class="none" id="gallery-none">No flagged frames.</div>
+  </section>
+</main>
+
+<dialog id="dlg"><img id="dlg-img" alt=""><p id="dlg-cap"></p></dialog>
+
+<script>
+const STATES = { RUNNING: "Printing", PAUSE: "Paused", FINISH: "Finished", FAILED: "Failed",
+  IDLE: "Idle", PREPARE: "Preparing", SLICING: "Preparing", UNKNOWN: "Unknown" };
+const VERDICTS = { ok: "OK", failure: "Failure", uncertain: "Uncertain" };
+const PROBLEMS = { spaghetti: "Spaghetti", detached: "Detached", blob: "Nozzle blob",
+  air_printing: "Air printing", other: "Other", none: "" };
+const $ = (id) => document.getElementById(id);
+const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtMin = (m) => m == null ? "—" : (m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min");
+
+function pill(el, cls, text) { el.className = "pill " + (cls || ""); el.textContent = text; }
+
+function el(tag, props, children) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  (children || []).forEach((c) => e.append(c));
+  return e;
+}
+
+function verdictLabel(h) {
+  const p = PROBLEMS[h.problem] || h.problem || "";
+  return (VERDICTS[h.verdict] || h.verdict) + (h.verdict === "failure" && p ? ": " + p : "");
+}
+
+// --- camera stream (reconnects when it drops) ---
+const cam = $("cam");
+function connectStream() { cam.src = "/stream.mjpg?t=" + Date.now(); }
+cam.onerror = () => setTimeout(connectStream, 3000);
+connectStream();
+
+let busy = false;
+function render(s) {
+  const p = s.printer || {};
+  const st = p.state || "UNKNOWN";
+  $("job").textContent = p.job || (s.can_pause ? "—" : "No serial number configured");
+  $("state").textContent = (STATES[st] || st) + (p.stage_name && p.stage && st !== "IDLE" ? " · " + p.stage_name : "");
+  $("pct").textContent = p.percent == null ? "—" : p.percent + "%";
+  $("bar").style.width = (p.percent || 0) + "%";
+  $("layer").textContent = p.layer == null ? "—" : p.layer + "/" + (p.total_layers ?? "?");
+  $("remain").textContent = fmtMin(p.remaining_min);
+
+  const ref = s.reference || {};
+  $("ref-status").textContent = ref.status || "—";
+  const refImg = $("ref-img");
+  const refKey = ref.has_image ? (p.job || "") : "";
+  if (refImg.dataset.key !== refKey) {
+    refImg.dataset.key = refKey;
+    if (refKey) refImg.src = "/reference.png?j=" + encodeURIComponent(refKey);
+  }
+  refImg.hidden = !ref.has_image;
+  $("ref-height").textContent = ref.max_z_mm == null ? "" :
+    (ref.expected_height_mm == null ? "" : "≈ " + ref.expected_height_mm + " / ") + ref.max_z_mm + " mm";
+
+  if (s.mqtt === null) pill($("p-printer"), "", "Printer: no status");
+  else if (!s.mqtt) pill($("p-printer"), "bad", "Printer: disconnected");
+  else pill($("p-printer"), st === "RUNNING" ? "ok" : (st === "FAILED" ? "bad" : ""), "Printer: " + (STATES[st] || st));
+
+  const camOk = s.camera_age_sec != null && s.camera_age_sec < 30;
+  pill($("p-camera"), camOk ? "ok" : "bad", camOk ? "Camera: live" : "Camera: no image");
+  $("cam-empty").hidden = camOk;
+  pill($("p-model"), s.last_error ? "bad" : "", "Model: " + s.model);
+
+  if (!busy) $("mon").checked = s.monitoring;
+  const streak = $("streak");
+  streak.replaceChildren(...Array.from({ length: s.failures_to_alert }, (_, i) => el("i", { className: i < s.streak ? "on" : "" })));
+  streak.setAttribute("aria-label", s.streak + " of " + s.failures_to_alert);
+  $("autopause").textContent = !s.can_pause ? "Unavailable" : (s.auto_pause ? "On" : "Off (config.json)");
+  $("last").textContent = s.waiting_reason || (s.last_check ? fmtTime(s.last_check) : "—");
+  $("pause").disabled = !s.can_pause || st !== "RUNNING";
+  $("err").hidden = !s.last_error;
+  $("err").textContent = s.last_error || "";
+
+  const latest = s.history[0];
+  const badge = $("badge");
+  badge.hidden = !latest;
+  if (latest) {
+    badge.textContent = verdictLabel(latest) + " · " + fmtTime(latest.time);
+    badge.className = "badge" + (latest.verdict === "failure" ? " bad" : "");
+  }
+
+  $("hist").replaceChildren(...s.history.map((h) => el("tr", {}, [
+    el("td", { className: "num", textContent: fmtTime(h.time) }),
+    el("td", { className: "num", textContent: h.layer == null ? "—" : h.layer + "/" + (h.total_layers ?? "?") }),
+    el("td", {}, [el("span", { className: "tag " + h.verdict, textContent: verdictLabel(h) })]),
+    el("td", { className: "num", textContent: h.confidence == null ? "—" : Math.round(h.confidence * 100) + "%" }),
+    el("td", { textContent: h.reason || "" }),
+  ])));
+  $("hist-none").hidden = s.history.length > 0;
+
+  $("gallery").replaceChildren(...s.alerts.map((name) => {
+    const m = name.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(.+)\.jpg$/);
+    const cap = m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]} · ${PROBLEMS[m[7]] || m[7]}` : name;
+    const a = el("a", { href: "/alerts/" + encodeURIComponent(name) }, [
+      el("img", { src: "/alerts/" + encodeURIComponent(name), alt: cap, loading: "lazy" }),
+      el("span", { textContent: cap }),
+    ]);
+    a.onclick = (e) => { e.preventDefault(); $("dlg-img").src = a.href; $("dlg-img").alt = cap; $("dlg-cap").textContent = cap; $("dlg").showModal(); };
+    return a;
+  }));
+  $("gallery-none").hidden = s.alerts.length > 0;
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/state");
+    render(await r.json());
+  } catch (e) {
+    pill($("p-printer"), "bad", "Server unreachable");
+  }
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+$("mon").onchange = async (e) => {
+  busy = true;
+  try { await post("/api/monitoring", { enabled: e.target.checked }); }
+  catch (err) { alert(err.message); }
+  busy = false;
+  refresh();
+};
+
+$("pause").onclick = async () => {
+  if (!confirm("Pause the print?")) return;
+  try { await post("/api/pause"); }
+  catch (err) { alert(err.message); }
+  refresh();
+};
+
+$("dlg").onclick = () => $("dlg").close();
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
