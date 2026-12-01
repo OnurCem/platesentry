@@ -55,6 +55,7 @@ def run_variant(rows: List[Dict[str, str]], root: str, analyze: Callable[..., Di
             "verdict": res.get("verdict"), "predicted_problem": res.get("problem"),
             "confidence": float(res.get("confidence") or 0.0), "latency_s": round(time.time() - t, 2),
             "reason": res.get("reason", ""),
+            "observation": res.get("observation", ""),
         })
     return out
 

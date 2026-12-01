@@ -6,6 +6,8 @@
 
 **A night watch for your Bambu Lab printer.** A local vision-language model watches the built-in camera and tells you when a print turns into spaghetti, comes loose or starts printing into thin air. It is free and private: nothing leaves your computer.
 
+![PlateSentry web UI during a print: live camera frame, progress, the job's 3MF reference and the model's recent checks with their reasons](docs/images/web-ui.png)
+
 > PlateSentry is an independent project. It is not affiliated with, endorsed by or supported by Bambu Lab. "Bambu Lab" is a trademark of its owner.
 
 ## How it works
@@ -31,7 +33,7 @@ The reasoning behind these choices, and what testing on a real printer changed, 
 
 ## Features
 
-- Live camera view, print progress, reference preview and check history (with the model's reasons) in a local web UI
+- Live camera view, print progress, reference preview and check history (with the model's reasons) in a local web UI that also works on a phone ([screenshot](docs/images/web-ui-phone.png))
 - Detects spaghetti, detached parts, nozzle blobs and air printing
 - Notifications through macOS Notification Center and/or [ntfy](https://ntfy.sh) (free push to your phone)
 - Works with the printer in normal cloud mode; Bambu Handy and Bambu Studio keep working
@@ -199,7 +201,7 @@ Small local models make mistakes, so changes to the prompt or the model should b
 
 The output is a table with precision, recall, F1, false-alarm rate, abstention (`uncertain`) rate, problem-type accuracy and p95 latency for each model, with and without the 3MF reference. Every prediction is saved to `eval-<timestamp>.json` for error analysis. A frame counts as flagged exactly as in the live monitor (`failure` with at least `min_confidence`).
 
-Results on real prints will be published in [docs/DESIGN.md](docs/DESIGN.md#evaluation) once enough frames are labeled.
+First results on a real print (false alarms and abstention; no failure frames yet) are in [docs/DESIGN.md](docs/DESIGN.md#first-results-one-successful-print).
 
 ## Security and privacy
 

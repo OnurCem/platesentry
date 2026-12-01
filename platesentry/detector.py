@@ -21,11 +21,17 @@ Decide whether the print is going wrong. Real failures:
 - spaghetti: tangled loose strands of filament instead of a solid part
 - detached: a part has come loose, shifted or fallen over on the plate
 - blob: a large lump of filament stuck around the nozzle / hotend
-- air_printing: the plate is clearly visible and empty although the parts should already be at least 10 mm tall
+- air_printing: there is NO printed part at all on the plate (only bare plate, or only loose strands where
+  the part should stand), although the preview shows one and printing is well under way. A solid part
+  that is visible on the plate is never air printing, whatever its height.
 Normal and NOT failures: small first layers, supports, brims, purge lines, a thin wiped strand, glare, motion
 blur, a dark image, a part that is shorter than the finished preview because it is still printing, a low part
-you cannot make out at this angle (say "uncertain" instead).
-Only report "failure" when it is clearly visible. When the camera image is unclear, say "uncertain".
+you cannot make out at this angle.
+Answer "ok" when you can see the part(s) on the plate and none of the failures above; blur, glare,
+a dark image or a toolhead partly in the way are not reasons to doubt a part you can see.
+Answer "uncertain" only when you cannot see the part(s) well enough to tell at all.
+Only report "failure" when it is clearly visible.
+First write in "observation" what you actually see on the plate in the live frame, then decide.
 Respond with JSON only."""
 
 IMAGES_SINGLE = "You get one image: the live camera frame."
@@ -36,12 +42,14 @@ IMAGES_WITH_REF = ("You get two images. Image 1 is the slicer's preview of the F
 SCHEMA = {
     "type": "object",
     "properties": {
+        # Describing the frame before the verdict keeps the model from deciding on the text context alone.
+        "observation": {"type": "string"},
         "verdict": {"type": "string", "enum": ["ok", "failure", "uncertain"]},
         "problem": {"type": "string", "enum": ["none", "spaghetti", "detached", "blob", "air_printing", "other"]},
         "confidence": {"type": "number"},
         "reason": {"type": "string"},
     },
-    "required": ["verdict", "problem", "confidence", "reason"],
+    "required": ["observation", "verdict", "problem", "confidence", "reason"],
 }
 
 

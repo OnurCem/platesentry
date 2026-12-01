@@ -47,8 +47,12 @@ STATE_WORDS = {"IDLE": "idle", "PREPARE": "preparing", "PAUSE": "paused", "FINIS
                "FAILED": "stopped (failed)", "SLICING": "preparing", "UNKNOWN": "not reporting"}
 
 
-def analysis_gate(status: Dict[str, Any], min_layer: int) -> Optional[str]:
-    """Returns None when a frame should be analyzed, otherwise the reason to wait."""
+def analysis_gate(status: Dict[str, Any], min_layer: int, prep_percent: int = 0) -> Optional[str]:
+    """Returns None when a frame should be analyzed, otherwise the reason to wait.
+
+    prep_percent is the progress percentage the printer already reported before the
+    first layer (mc_percent is time based and counts heating, leveling and so on).
+    """
     state = status.get("state")
     if state != "RUNNING":
         return "Printer is %s" % STATE_WORDS.get(state or "UNKNOWN", str(state).lower())
@@ -58,8 +62,13 @@ def analysis_gate(status: Dict[str, Any], min_layer: int) -> Optional[str]:
     layer = status.get("layer") or 0
     total = status.get("total_layers") or 0
     percent = status.get("percent") or 0
-    # The reported layer number can lag behind; estimate it from the percentage too.
-    estimated = max(layer, int(percent * total / 100)) if total else layer
+    # A positive layer number is trusted (a stale one is corrected by the periodic full
+    # status refresh). Without one, estimate the layer from the percentage, minus the
+    # part of it that was spent preparing.
+    estimated = layer
+    if not layer and total and percent:
+        prep = min(max(prep_percent, 0), 99)
+        estimated = int(max(percent - prep, 0) * total / (100.0 - prep))
     if total and estimated < min_layer:
         return "Waiting for layer %d" % min_layer
     if not total and not layer and not percent:
@@ -95,6 +104,8 @@ class Monitor:
         self.reference_job: Optional[str] = None
         self.reference_retry_at = 0.0
         self.reference_status = "Off" if not (cfg["use_reference"] and self.printer) else "Waiting for a job"
+        self.prep_job: Optional[str] = None
+        self.prep_percent = 0  # progress reported before the first layer of prep_job
 
     # --- reference (3MF) -------------------------------------------------------
 
@@ -143,6 +154,7 @@ class Monitor:
     def state(self) -> Dict[str, Any]:
         frame, ts = self.camera.latest()
         status = self.status()
+        waiting = self._waiting_reason(status)  # takes the lock itself
         with self.lock:
             ref = self.reference
             return {
@@ -158,7 +170,7 @@ class Monitor:
                 "mqtt": None if not self.printer else self.printer.connected,
                 "camera_age_sec": None if not frame else round(time.time() - ts, 1),
                 "monitoring": self.enabled,
-                "waiting_reason": self._waiting_reason(status),
+                "waiting_reason": waiting,
                 "auto_pause": self.cfg["auto_pause"],
                 "can_pause": self.printer is not None,
                 "model": self.cfg["model"],
@@ -177,7 +189,19 @@ class Monitor:
             return "Detection is off"
         if not self.printer:
             return ""
-        return analysis_gate(status, self.cfg["min_layer"]) or ""
+        with self.lock:
+            prep = self.prep_percent if status.get("job") == self.prep_job else 0
+        return analysis_gate(status, self.cfg["min_layer"], prep) or ""
+
+    def _track_preparation(self, status: Dict[str, Any]) -> None:
+        """Remembers how much progress the printer reported before printing the first layer."""
+        job = status.get("job")
+        with self.lock:
+            if job != self.prep_job:
+                self.prep_job, self.prep_percent = job, 0
+            preparing = status.get("state") == "PREPARE" or status.get("stage") not in (None, 0)
+            if job and preparing and not status.get("layer"):
+                self.prep_percent = max(self.prep_percent, status.get("percent") or 0)
 
     def alert_files(self, limit: int = 24) -> List[str]:
         try:
@@ -227,6 +251,7 @@ class Monitor:
 
                 if self.printer and state in ("PREPARE", "RUNNING", "PAUSE"):
                     self._maybe_load_reference(status)
+                    self._track_preparation(status)
 
                 if self._waiting_reason(status):
                     continue

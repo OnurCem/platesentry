@@ -114,6 +114,8 @@ Analyzing every frame while the printer is "running" wastes time and produces no
 
 The UI is a single HTML file served by Python's standard library. It shows a live MJPEG stream, progress, the reference preview, the check history with the model's reasons, and the flagged frames. Showing the model's reasoning next to the frame makes it easy to see why it was right or wrong, and that is what drives prompt changes.
 
+![The web UI during a 100 mm print: the reference preview from the 3MF, the expected height at the current layer, and the model's last checks](images/web-ui.png)
+
 ## Findings from a real printer
 
 These came from testing against a Bambu Lab P1S in cloud mode, and they changed the design:
@@ -127,6 +129,9 @@ These came from testing against a Bambu Lab P1S in cloud mode, and they changed 
 | During `PREPARE` the 3MF on the printer is still 0 bytes while the printer downloads it from the cloud. | Wait for `gcode_file_prepare_percent == 100`, validate the ZIP, and never cache partial downloads. |
 | Some numeric fields arrive as strings (`"100"`). | All numeric fields are normalized when read. |
 | The camera sits low and looks across the plate. The first prompt said "from above", and the model was then unsure about thin dark parts. | The prompt describes the real geometry and when to abstain; air printing is only reported when the plate is clearly visible and parts should be at least 10 mm tall. |
+| `mc_percent` is time based and already counts preparation: it was 3–5% while the printer heated, cleaned the nozzle and homed, and 5% at layer 1 of 599. Estimating the layer from it opened the gate at layer 1. | A reported layer number is trusted; the percentage is only used when the layer is missing, minus the percentage seen during preparation. |
+| With light filament and a 100 mm part, `gemma3:4b` first answered `uncertain` ("blurry", "dark") for every frame although the part was clearly visible. Once the expected height passed 10 mm, it flagged a clearly visible 13 mm part as `air_printing` at 0.95 confidence, copying the prompt's rule ("the parts should already be at least 10 mm tall") word for word, and raised a false alert. | The prompt no longer contains a height threshold the model can copy; air printing is defined as no part on the plate at all. The schema asks for an `observation` of the frame before the verdict, and `ok` is the expected answer when the part is visible. On the frames from that print, this turned the false alarms and abstentions into correct `ok` answers. |
+| The same model also copies the expected height into its own description ("the part appears to be about 50 mm tall" for a first layer). | It cannot be trusted to judge height, so air printing detection with a 4B model remains weak; see [limitations](#limitations-and-next-steps). |
 | On an M1 Mac (8 GB), `gemma3:4b` takes about 25 s for the first call (model load) and 5–15 s after that, with one or two images. | 45-second check interval by default. |
 
 ## Evaluation
@@ -154,11 +159,27 @@ Metrics (a frame is "flagged" exactly as in the live monitor):
 | Problem accuracy | Of the correctly flagged failures, how often the failure type was right |
 | Latency p95 | Seconds per frame, 95th percentile |
 
-**Status:** the evaluation tooling is complete and tested. A labeled dataset from real prints, including deliberately failed ones, is being collected; results will be added here.
+### First results: one successful print
+
+**Dataset:** 127 frames from a single print that succeeded, on a P1S (white PLA, a 100 mm part, 599 layers, chamber light on). Frames were saved by the live monitor about once a minute from layer 1 to the last layer, and every frame was reviewed by hand and labeled `ok`. **There are no failure frames yet**, so precision and recall cannot be measured. This run measures only false alarms and abstention. Model `gemma3:4b` on an M1 Mac (8 GB), temperature 0. The "before" row replays the same frames with the prompt from the previous commit.
+
+| Prompt | 3MF reference | `ok` | `uncertain` | False alarms (flagged frames) | Alerts (3 in a row) | Latency mean / p95 (s) |
+|---|---|---|---|---|---|---|
+| Before (commit `7d46110`) | yes | 0 (0%) | 121 (95.3%) | 6 (4.7%), all `air_printing` | 1 | 30.0 / 33.8 |
+| Current | yes | 119 (93.7%) | 7 (5.5%) | 1 (0.8%), `detached` | 0 | 29.5 / 33.7 |
+| Current | no | 123 (96.9%) | 4 (3.1%) | 0 | 0 | 20.2 / 21.8 |
+
+What this shows, and what it does not:
+
+- The old prompt made the model abstain on almost every frame of a clearly visible white part, and the false `air_printing` alert it caused (see [findings](#findings-from-a-real-printer)) is reproduced exactly. The current prompt answers `ok` on 94–97% of the frames, and its single false failure stays alone, so the temporal filter never alerts.
+- On this print the 3MF reference did not help: with it, the model abstains slightly more often (it compares a half-printed part with the finished preview) and each check takes about 9 s longer. The cases where the reference is meant to help (supports that look like spaghetti, an empty plate late in a print) do not occur in this dataset, so this is not evidence against the reference in general.
+- Temperature 0 makes the runs repeatable: replaying the frames gave the same verdicts as the live monitor.
+- One print, one part, one filament color and one lighting setup is a small and highly correlated sample. Failure frames (deliberately failed prints, such as unsupported overhangs or a part without bed adhesion) are needed before recall can be reported.
 
 ## Limitations and next steps
 
-- **Accuracy is not yet measured** on a representative dataset (see above).
+- **Recall is not yet measured.** The first labeled dataset contains only frames from a successful print (see [Evaluation](#evaluation)).
+- **Air printing.** Small models repeat the expected height given in the prompt instead of measuring it from the frame, so a missing part late in a print is not reliably detected. Comparing frames over time (next point) is the more promising route.
 - **Single-frame input.** The model sees one frame at a time. Feeding two frames a few minutes apart would make detachment and air printing much easier to detect.
 - **Distillation.** Once enough frames are labeled, a small image classifier could be trained on VLM-plus-human labels to get sub-second, lower-power checks, with the VLM kept for explanations.
 - **Untested models.** The RTSP camera path for X1/H2/P2S printers is implemented but not yet verified on hardware.
