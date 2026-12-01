@@ -86,6 +86,8 @@ Two consequences:
 - The output is always parseable; an unexpected response degrades to `uncertain` instead of crashing or alerting.
 - `uncertain` is a first-class answer. The camera often cannot see the part (a thin black part on a black plate, or a part hidden behind the toolhead), and the prompt tells the model to abstain in these cases instead of guessing.
 
+**Changed after the failure tests:** the verdict is no longer the model's. The model now fills in `description`, `solid_part_on_plate` and `loose_tangled_strands`, and `detector.decide()` derives the verdict (strands → `failure`, part → `ok`, otherwise `uncertain`). See [second results](#second-results-the-model-observes-the-code-decides).
+
 ### 3. Temporal filtering instead of single-frame decisions
 
 A single frame is never enough to alert. A frame counts as a failure only when `verdict == "failure"` and `confidence >= min_confidence` (0.6). An alert needs `failures_to_alert` (3) such frames in a row. An `ok` resets the streak, and `uncertain` leaves it unchanged, so an unclear frame neither hides a real failure nor creates a false one.
@@ -104,7 +106,7 @@ When a print starts, PlateSentry downloads the job's 3MF from the printer over F
 
 The prompt then contains two images, the preview and the live frame, plus text like *"Finished height: 33.96 mm. So the parts should currently be about 13.6 mm tall."* The prompt states explicitly that the preview is a rendering from a different angle, so that the model uses it for shape and placement and does not compare pixels.
 
-The `--ablate-reference` evaluation option measures whether this context actually helps.
+The `--ablate-reference` evaluation option measured whether this context helps. **It did not, and it was removed from the prompt:** with it, `gemma3:4b` described "the cube clearly visible on the plate" at 0.95 confidence on an empty plate. The 3MF is still downloaded and its preview shown in the web UI. Since the model no longer receives the reference, `--ablate-reference` now gives the same numbers in both rows.
 
 ### 5. Gating on the printer's state machine
 
@@ -176,9 +178,35 @@ What this shows, and what it does not:
 - Temperature 0 makes the runs repeatable: replaying the frames gave the same verdicts as the live monitor.
 - One print, one part, one filament color and one lighting setup is a small and highly correlated sample. Failure frames (deliberately failed prints, such as unsupported overhangs or a part without bed adhesion) are needed before recall can be reported.
 
+### Second results: the model observes, the code decides
+
+**Why the failures were missed.** The 11 failure frames from tests A–C were replayed through `gemma3:4b` with one change at a time:
+
+| Variant | Failure frames flagged | Good cube frames flagged |
+|---|---|---|
+| As in the live monitor: whole frame, 3MF preview and expected height, model chooses the verdict | 0 / 11 | 0 / 17 |
+| Whole frame, no job context | 0 / 11 (the confident "cube clearly visible" answers on an empty plate turn into `uncertain`) | 0 / 17 |
+| Cropped to the plate, no job context, same prompt | 1 / 11 (7 of 11 observations mention loose filament, but the verdict stays `ok` or `uncertain`) | 0 / 17 |
+| Cropped, neutral yes/no question: "are there loose tangled strands?" | **8 / 11** | **0 / 17** |
+
+Three things stacked up: the job context made the model describe what it expected rather than what it saw; on the whole frame a 20 mm part is a few pixels wide after the model's resize; and the verdict instructions ("only report failure when clearly visible", a long list of things that are not failures) overrode what the model had just described. The same model also reported a solid part in every one of the 11 frames, including the empty plates of the air-printing test, so "no part" cannot be used to detect air printing.
+
+**After the change** (crop `[0.28, 0.19, 0.78, 1.0]`, `platesentry --eval data/dataset`, all 155 labeled frames):
+
+| | Earlier detector | Current detector |
+|---|---|---|
+| Failure frames flagged | 0 / 11 | 7 / 11 (spaghetti 3/3, detachment 2/4, air printing 2/4) |
+| Alerts (3 in a row) on a failure test | 0 | 1 (spaghetti, at the third check after the strands appeared) |
+| Good frames flagged | 1 / 127 | 5 / 144 (3.5%) |
+| Alerts on a good print | 0 | 0 (flags at layers 470–491 of the 100 mm part, never 3 in a row) |
+| Latency mean / p95 | 29.5 / 33.7 s | 15 / 17 s |
+
+The five false flags are all on the 100 mm part's folded, draped surface, which the model calls "uneven filament". The crop's bottom edge is at the bottom of the frame because the P1S bed moves down as the print grows (see the README, *Cropping the frame*). The detachment and air-printing frames that are caught are the ones with strands; a part that is missing or moved is still invisible to a single frame. Like everything here, these are a few prints of one part shape and one filament, not a general recall figure.
+
 ## Limitations and next steps
 
-- **Recall is poor on the first deliberate failures.** In three short failure tests on a 20 mm cube (air printing, detachment, spaghetti; see [TRAINING.md](TRAINING.md#8-test-c-spaghetti-and-all-three-tests-together-2026-12-01)), `gemma3:4b` answered `ok` on all 11 failure frames it analyzed, describing a "clearly visible" cube on an empty plate and calling spaghetti "normal". This is a small sample, but every failure was missed.
+- **Only strands are detected.** With the observe-then-decide detector, 7 of 11 failure frames are flagged, all through strands (see [second results](#second-results-the-model-observes-the-code-decides)). Missing or moved parts need a comparison over time, such as the per-print anomaly bank in [TRAINING.md](TRAINING.md#10-next-steps).
+- **Strand look-alikes.** A rough or folded surface was read as strands on 3.5% of good frames. A fast anomaly score that decides when to ask the VLM, or a second frame for comparison, would cut these.
 - **Air printing.** Small models repeat the expected height given in the prompt instead of measuring it from the frame, so a missing part late in a print is not reliably detected. Comparing frames over time (next point) is the more promising route.
 - **Single-frame input.** The model sees one frame at a time. Feeding two frames a few minutes apart would make detachment and air printing much easier to detect.
 - **Distillation.** Once enough frames are labeled, a small image classifier could be trained on VLM-plus-human labels to get sub-second, lower-power checks, with the VLM kept for explanations. The plan, the failure-print tests and a first one-class anomaly prototype (39 ms per frame) are in [TRAINING.md](TRAINING.md).

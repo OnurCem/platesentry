@@ -88,7 +88,7 @@ class Monitor:
         if cfg["serial"]:
             from .printer import PrinterStatus
             self.printer = PrinterStatus(cfg["printer_ip"], cfg["access_code"], cfg["serial"], cfg["mqtt_port"])
-        self.detector = OllamaDetector(cfg["model"], cfg["ollama_url"])
+        self.detector = OllamaDetector(cfg["model"], cfg["ollama_url"], crop=cfg["crop"])
         self.recorder = FrameRecorder(os.path.join(self.data_dir, "dataset")) if cfg["record_frames"] else None
         self.notifier = Notifier(cfg["ntfy_topic"], cfg["ntfy_server"])
 

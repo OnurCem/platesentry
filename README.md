@@ -16,38 +16,41 @@
 flowchart LR
     A[Printer camera] --> D
     B[Printer status<br/>MQTT] --> G{Printing and<br/>past first layers?}
-    G -->|yes| D[Local VLM<br/>via Ollama]
-    C[Job 3MF:<br/>slicer preview,<br/>expected height] --> D
-    D -->|ok / failure / uncertain<br/>+ confidence + reason| F[N failures<br/>in a row]
+    G -->|yes| C[Crop to<br/>the plate]
+    C --> D[Local VLM<br/>via Ollama]
+    D -->|description +<br/>part? strands?| R[Rule:<br/>strands = failure]
+    R -->|ok / failure / uncertain| F[N failures<br/>in a row]
     F --> N[Notification]
 ```
 
 - **Zero-shot vision-language model, run locally.** No training data and no cloud API; any Ollama vision model can be used (default `gemma3:4b`).
-- **Structured, constrained output.** A JSON schema with enums at temperature 0, including an explicit `uncertain` answer so the model can abstain when the camera cannot see the part.
-- **Conditioned on the job.** The job's 3MF is pulled from the printer, and the model gets the slicer's preview of the finished parts and how tall they should be by now.
+- **The model observes, the code decides.** The model is asked only what is on the plate (a description, "is there a solid part?", "are there loose tangled strands?") as JSON at temperature 0. Loose strands make a frame a failure; no part seen makes it `uncertain`. When `gemma3:4b` had to choose the verdict itself, it described the strands and still answered `ok`.
+- **No job context in the prompt.** The job's 3MF is pulled from the printer for the web UI, but its preview and the expected height are not shown to the model: a small model copies them into its answer ("the cube is clearly visible") instead of reading the frame.
+- **Cropped to the plate.** An optional crop sends only the part of the frame where parts are printed, so small parts and thin strands are not lost when the model shrinks the image.
 - **Gated by the printer's state machine.** No analysis during heating, leveling or the first layers.
-- **Temporal filtering.** A confidence threshold and N failures in a row are needed before an alert, which trades a few minutes of delay for far fewer false alarms.
-- **Measurable.** Frames can be recorded, labeled and replayed through several models, with and without the reference, to compare precision, recall and latency ([evaluation](#evaluation)).
+- **Temporal filtering.** N failures in a row are needed before an alert, which trades a few minutes of delay for far fewer false alarms.
+- **Measurable.** Frames can be recorded, labeled and replayed through several models to compare precision, recall and latency ([evaluation](#evaluation)).
 
 The reasoning behind these choices, and what testing on a real printer changed, is in **[docs/DESIGN.md](docs/DESIGN.md)**.
 
 ## Results
 
-PlateSentry is early work. False alarms on good prints are low, but the first deliberate failures were all missed. All numbers come from one Bambu Lab P1S with white PLA (M1 Mac, 8 GB).
+PlateSentry is early work. It now catches loose strands in most failure frames, at the cost of a few false flags on a print with a rough, folded surface. All numbers come from one Bambu Lab P1S with white PLA (M1 Mac, 8 GB), `gemma3:4b`.
 
-| What was measured | Data | Result |
-|---|---|---|
-| False alarms on a successful print (`gemma3:4b`) | 127 frames, one 100 mm part, all labeled `ok` | 0.8% of frames flagged (4.7% with the earlier prompt), no alerts; 5.5% `uncertain` |
-| Detection of deliberate failures (`gemma3:4b`) | 11 failure frames from 3 tests on a 20 mm cube: air printing, detachment, spaghetti | **0 of 11 flagged** |
+| What was measured | Data | Earlier detector (model decides, with 3MF context, whole frame) | Current detector (model observes, rule decides, cropped) |
+|---|---|---|---|
+| Detection of deliberate failures | 11 failure frames from 3 tests on a 20 mm cube: air printing, detachment, spaghetti | **0 of 11** flagged | **7 of 11** flagged (spaghetti 3/3, detachment 2/4, air printing 2/4); 1 alert, on the spaghetti test |
+| False alarms on good frames | 127 frames of a 100 mm part + 17 frames of the cube tests before the failure | 1 of 127 (0.8%), no alerts | 5 of 144 (3.5%), all on the 100 mm part at layers 470–491, where the model read its folded surface as strands; no alert (never 3 in a row) |
+| Latency | Same frames | 30 s per check (mean) | 15 s (mean), 17 s (p95) |
 | One-class anomaly prototype (DINOv2-small embeddings, [TRAINING.md](docs/TRAINING.md)) | The same 3 tests, 59 failure frames, leave-one-print-out | AUROC 0.97–1.00 when the bank has seen the same part, 0.18–0.71 with a different part; 39 ms per frame |
 | Latency (`gemma3:4b`) | Same 127 frames | 20 s per check without the 3MF reference, 30 s with it (mean) |
 
-In short: the VLM rarely raises a false alarm, but it does not yet see the failures it is meant to catch. The anomaly prototype separates failures well only after it has seen the part, and it does not detect a part that tipped over without leaving strands. Details: [first results](docs/DESIGN.md#first-results-one-successful-print), [failure tests](docs/TRAINING.md#8-test-c-spaghetti-and-all-three-tests-together-2026-12-01), [detachment without strands](docs/TRAINING.md#9-test-d-detachment-without-strands-2026-12-01).
+In short: the VLM now sees strands, but a single frame does not show a missing or moved part, and it cannot tell strands from a rough surface every time. The detachment and air-printing frames it catches are the ones with strands next to the part. The anomaly prototype separates failures well only after it has seen the part, and it does not detect a part that tipped over without leaving strands. Details: [first results](docs/DESIGN.md#first-results-one-successful-print), [failure tests](docs/TRAINING.md#8-test-c-spaghetti-and-all-three-tests-together-2026-12-01), [detachment without strands](docs/TRAINING.md#9-test-d-detachment-without-strands-2026-12-01).
 
 ## Features
 
 - Live camera view, print progress, reference preview and check history (with the model's reasons) in a local web UI that also works on a phone ([screenshot](docs/images/web-ui-phone.png))
-- Detects spaghetti, detached parts, nozzle blobs and air printing
+- Flags loose strands on the plate: spaghetti, and the strands that air printing and knocked-off parts leave behind
 - Notifications through macOS Notification Center and/or [ntfy](https://ntfy.sh) (free push to your phone)
 - Works with the printer in normal cloud mode; Bambu Handy and Bambu Studio keep working
 - Talks to the printer directly over the local network: camera, MQTT and FTPS
@@ -144,11 +147,22 @@ Your computer must stay awake while it monitors a print; PlateSentry does not pr
 
 Every `check_interval_sec` seconds, while the printer is printing:
 
-1. The latest camera frame is sent to the local model, together with the slicer preview from the job's 3MF and the expected part height at the current progress.
-2. The model answers `ok`, `failure` or `uncertain`, with a problem type, a confidence and a short reason.
-3. A `failure` with at least `min_confidence` raises the streak; an `ok` resets it; `uncertain` leaves it unchanged. When the streak reaches `failures_to_alert`, you get a notification (and, if enabled and possible, the print is paused).
+1. The latest camera frame is cropped to `crop` (if set) and sent to the local model, without any job context.
+2. The model describes the plate and answers two yes/no questions: is there a solid part, and are there loose tangled strands.
+3. PlateSentry turns that into a verdict: strands → `failure` (`spaghetti`); a part and no strands → `ok`; no part seen → `uncertain` (the 4B model also "sees" a part on an empty plate, so a missing part is not trusted as air printing).
+4. A `failure` raises the streak; an `ok` resets it; `uncertain` leaves it unchanged. When the streak reaches `failures_to_alert`, you get a notification (and, if enabled and possible, the print is paused).
 
 Checks do not run while the printer is preparing (heating, leveling, homing, ...) or before about `min_layer` layers are printed.
+
+### Cropping the frame
+
+The model shrinks every image to about 900 × 900 pixels, so on a whole 1280 × 720 frame a 20 mm part and its strands are only a few pixels wide. `crop` sends only the part of the frame where parts are printed, as `[left, top, right, bottom]` fractions of the frame. On a P1S with parts near the middle of the plate:
+
+```json
+"crop": [0.28, 0.19, 0.78, 1.0]
+```
+
+The bottom stays at `1.0` because on a P1S the bed moves down as the print grows: the plate and the base of a 100 mm part end up at the bottom of the frame, while the top of the part stays just under the nozzle. Check the crop with `--snapshot` on a frame from your printer, and make it wider if you place parts near the edges of the plate: anything outside it is not checked.
 
 Flagged frames are saved in `data/alerts/`, the latest analyzed frame in `data/latest.jpg`, and downloaded 3MF files in `data/jobs/`.
 
@@ -168,7 +182,8 @@ Flagged frames are saved in `data/alerts/`, the latest analyzed frame in `data/l
 | `min_layer` | `2` | Wait until about this many layers are printed |
 | `failures_to_alert` | `3` | Failures in a row before alerting |
 | `min_confidence` | `0.6` | Minimum model confidence to count a failure |
-| `use_reference` | `true` | Download the job's 3MF and use it as a reference |
+| `use_reference` | `true` | Download the job's 3MF and show its preview in the web UI. It is not sent to the model (see [Results](#results)) |
+| `crop` | `null` | Part of the frame sent to the model, `[left, top, right, bottom]` as fractions of the frame; `null` = whole frame. See [Cropping the frame](#cropping-the-frame) |
 | `record_frames` | `false` | Save every analyzed frame to `data/dataset/` for labeling and evaluation |
 | `auto_pause` | `false` | Pause on alert. Needs LAN Only Mode + Developer Mode; cloud mode rejects it |
 | `ntfy_topic` | | ntfy topic for phone push; pick a long random name, topics are public |
@@ -209,10 +224,10 @@ Small local models make mistakes, so changes to the prompt or the model should b
 3. Replay the labeled frames through one or more models:
 
 ```bash
-.venv/bin/platesentry --eval data/dataset --models gemma3:4b,qwen2.5vl:3b --ablate-reference
+.venv/bin/platesentry --eval data/dataset --models gemma3:4b,qwen2.5vl:3b
 ```
 
-The output is a table with precision, recall, F1, false-alarm rate, abstention (`uncertain`) rate, problem-type accuracy and p95 latency for each model, with and without the 3MF reference. Every prediction is saved to `eval-<timestamp>.json` for error analysis. A frame counts as flagged exactly as in the live monitor (`failure` with at least `min_confidence`).
+The output is a table with precision, recall, F1, false-alarm rate, abstention (`uncertain`) rate, problem-type accuracy and p95 latency for each model. Every prediction is saved to `eval-<timestamp>.json` for error analysis. A frame counts as flagged exactly as in the live monitor (`failure` with at least `min_confidence`).
 
 A summary of the results so far is in [Results](#results).
 
@@ -225,8 +240,8 @@ A summary of the results so far is in [Results](#results).
 
 ## Limitations
 
-- Recall is poor so far: in the first deliberate failure tests, `gemma3:4b` missed every failure frame (see [Results](#results)). Do not rely on PlateSentry alone to catch a failed print yet.
-- Small local models make mistakes. Watch a few prints with the history table before trusting alerts, and tune `min_confidence` and `failures_to_alert`.
+- Only failures that leave strands on the plate are caught: 7 of 11 failure frames in the first tests (see [Results](#results)). A part that is missing or has moved without leaving strands is not detected from a single frame. Do not rely on PlateSentry alone to catch a failed print yet.
+- A rough or folded part surface can look like strands to the model (3.5% of good frames in the tests, none of them 3 in a row). Watch a few prints with the history table before trusting alerts, and raise `failures_to_alert` if needed. `min_confidence` has little effect now: the model's own confidence was not usable, so a flagged frame always gets 0.9.
 - Thin or dark parts on a dark plate are hard to see from the camera's low angle; the model then usually answers `uncertain`.
 - Keep the chamber light on during prints; the model cannot judge dark frames.
 

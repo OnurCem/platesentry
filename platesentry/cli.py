@@ -61,7 +61,7 @@ def cmd_test_image(cfg: Dict[str, Any], path: str, reference: Optional[str], lay
         cur, total = (int(x) for x in layer.split("/"))
         status = {"layer": cur, "total_layers": total, "percent": round(100 * cur / total)}
         height = expected_height(ref, cur, total)
-    det = OllamaDetector(cfg["model"], cfg["ollama_url"])
+    det = OllamaDetector(cfg["model"], cfg["ollama_url"], crop=cfg["crop"])
     t = time.time()
     print(json.dumps(det.analyze(jpeg, status, ref, height), ensure_ascii=False, indent=2))
     print("took %.1f s" % (time.time() - t))
@@ -98,7 +98,7 @@ def cmd_eval(cfg: Dict[str, Any], root: str, models: Optional[str], ablate: bool
     print("Evaluating %d frames (%d failures) with %s" % (len(rows), failures, ", ".join(names)))
 
     def make_analyzer(model: str):
-        return OllamaDetector(model, cfg["ollama_url"]).analyze
+        return OllamaDetector(model, cfg["ollama_url"], crop=cfg["crop"]).analyze
 
     results = evaluate(rows, root, names, make_analyzer, cfg["min_confidence"], ablate_reference=ablate,
                        use_reference=not no_reference)

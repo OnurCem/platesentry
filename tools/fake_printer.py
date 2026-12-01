@@ -26,10 +26,10 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-VERDICTS = [
-    {"verdict": "ok", "problem": "none", "confidence": 0.95, "reason": "Solid part, clean layers"},
-    {"verdict": "uncertain", "problem": "other", "confidence": 0.4, "reason": "Glare on the plate"},
-    {"verdict": "failure", "problem": "spaghetti", "confidence": 0.88, "reason": "Loose strands next to the part"},
+VERDICTS = [  # observation fields, as the detector's schema asks for them
+    {"description": "A white block on the plate.", "solid_part_on_plate": True, "loose_tangled_strands": False},
+    {"description": "Glare on the plate.", "solid_part_on_plate": False, "loose_tangled_strands": False},
+    {"description": "Loose strands next to the part.", "solid_part_on_plate": True, "loose_tangled_strands": True},
 ]
 
 

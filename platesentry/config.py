@@ -23,7 +23,8 @@ DEFAULTS: Dict[str, Any] = {
     "min_layer": 2,            # skip analysis until roughly this many layers are printed
     "failures_to_alert": 3,
     "min_confidence": 0.6,
-    "use_reference": True,     # download the job's 3MF and show its preview to the model
+    "crop": None,              # [left, top, right, bottom] as fractions of the frame: the plate area sent to the model
+    "use_reference": True,     # download the job's 3MF and show its preview in the web UI (not sent to the model)
     "record_frames": False,    # save analyzed frames to <data_dir>/dataset for labeling and evaluation
     # Actions
     "auto_pause": False,       # only works in LAN Only Mode + Developer Mode (see README)
