@@ -31,6 +31,19 @@ flowchart LR
 
 The reasoning behind these choices, and what testing on a real printer changed, is in **[docs/DESIGN.md](docs/DESIGN.md)**.
 
+## Results
+
+PlateSentry is early work. False alarms on good prints are low, but the first deliberate failures were all missed. All numbers come from one Bambu Lab P1S with white PLA (M1 Mac, 8 GB).
+
+| What was measured | Data | Result |
+|---|---|---|
+| False alarms on a successful print (`gemma3:4b`) | 127 frames, one 100 mm part, all labeled `ok` | 0.8% of frames flagged (4.7% with the earlier prompt), no alerts; 5.5% `uncertain` |
+| Detection of deliberate failures (`gemma3:4b`) | 11 failure frames from 3 tests on a 20 mm cube: air printing, detachment, spaghetti | **0 of 11 flagged** |
+| One-class anomaly prototype (DINOv2-small embeddings, [TRAINING.md](docs/TRAINING.md)) | The same 3 tests, 59 failure frames, leave-one-print-out | AUROC 0.97–1.00 when the bank has seen the same part, 0.18–0.71 with a different part; 39 ms per frame |
+| Latency (`gemma3:4b`) | Same 127 frames | 20 s per check without the 3MF reference, 30 s with it (mean) |
+
+In short: the VLM rarely raises a false alarm, but it does not yet see the failures it is meant to catch. The anomaly prototype separates failures well only after it has seen the part, and it does not detect a part that tipped over without leaving strands. Details: [first results](docs/DESIGN.md#first-results-one-successful-print), [failure tests](docs/TRAINING.md#8-test-c-spaghetti-and-all-three-tests-together-2026-12-01), [detachment without strands](docs/TRAINING.md#9-test-d-detachment-without-strands-2026-12-01).
+
 ## Features
 
 - Live camera view, print progress, reference preview and check history (with the model's reasons) in a local web UI that also works on a phone ([screenshot](docs/images/web-ui-phone.png))
@@ -201,7 +214,7 @@ Small local models make mistakes, so changes to the prompt or the model should b
 
 The output is a table with precision, recall, F1, false-alarm rate, abstention (`uncertain`) rate, problem-type accuracy and p95 latency for each model, with and without the 3MF reference. Every prediction is saved to `eval-<timestamp>.json` for error analysis. A frame counts as flagged exactly as in the live monitor (`failure` with at least `min_confidence`).
 
-First results on a real print (false alarms and abstention; no failure frames yet) are in [docs/DESIGN.md](docs/DESIGN.md#first-results-one-successful-print).
+A summary of the results so far is in [Results](#results).
 
 ## Security and privacy
 
@@ -212,6 +225,7 @@ First results on a real print (false alarms and abstention; no failure frames ye
 
 ## Limitations
 
+- Recall is poor so far: in the first deliberate failure tests, `gemma3:4b` missed every failure frame (see [Results](#results)). Do not rely on PlateSentry alone to catch a failed print yet.
 - Small local models make mistakes. Watch a few prints with the history table before trusting alerts, and tune `min_confidence` and `failures_to_alert`.
 - Thin or dark parts on a dark plate are hard to see from the camera's low angle; the model then usually answers `uncertain`.
 - Keep the chamber light on during prints; the model cannot judge dark frames.
