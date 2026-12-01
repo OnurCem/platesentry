@@ -17,6 +17,10 @@ classifiers = [
     "Topic :: Printing",
 ]
 
+[project.optional-dependencies]
+# Prototype anomaly detector (platesentry/anomaly.py); not needed for monitoring.
+anomaly = ["numpy>=1.24", "pillow>=10", "torch>=2.1", "transformers>=4.40"]
+
 [project.scripts]
 platesentry = "platesentry.cli:main"
 

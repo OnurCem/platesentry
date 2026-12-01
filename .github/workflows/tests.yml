@@ -17,4 +17,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e .
+      # numpy only: runs the anomaly scorer tests without torch
+      - run: pip install numpy
       - run: python -m unittest -v

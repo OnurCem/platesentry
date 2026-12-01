@@ -181,6 +181,6 @@ What this shows, and what it does not:
 - **Recall is not yet measured.** The first labeled dataset contains only frames from a successful print (see [Evaluation](#evaluation)).
 - **Air printing.** Small models repeat the expected height given in the prompt instead of measuring it from the frame, so a missing part late in a print is not reliably detected. Comparing frames over time (next point) is the more promising route.
 - **Single-frame input.** The model sees one frame at a time. Feeding two frames a few minutes apart would make detachment and air printing much easier to detect.
-- **Distillation.** Once enough frames are labeled, a small image classifier could be trained on VLM-plus-human labels to get sub-second, lower-power checks, with the VLM kept for explanations.
+- **Distillation.** Once enough frames are labeled, a small image classifier could be trained on VLM-plus-human labels to get sub-second, lower-power checks, with the VLM kept for explanations. The plan, the failure-print tests and a first one-class anomaly prototype (39 ms per frame) are in [TRAINING.md](TRAINING.md).
 - **Untested models.** The RTSP camera path for X1/H2/P2S printers is implemented but not yet verified on hardware.
 - **Pause in cloud mode** is blocked by the printer firmware; notifications are the supported action.
