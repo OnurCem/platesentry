@@ -17,7 +17,7 @@ All files are in millimetres with the base at z = 0. Use **white PLA** for every
 | Sparse infill | 10 % (grid or gyroid) |
 | Supports | **Off** (required for C) |
 | Brim | Off for D, auto for the others |
-| Plate | Place the part near the middle of the plate, where the camera sees it best |
+| Plate | Place the part near the middle of the plate (except F and G) |
 
 ## The tests
 
@@ -27,9 +27,12 @@ All files are in millimetres with the base at z = 0. Use **white PLA** for every
 | `A_B_cube_20x20x15.stl` | **B** Detachment | At ~10 mm, **pause**. Tip the part over and leave it on the plate, or push it 2–3 cm aside. **Resume.** | 3 min after resume |
 | `C_spaghetti_island.stl` | **C** Spaghetti | Print as is, supports off. The 30×10 mm island beside the cube starts in mid-air at 12 mm and turns into loose strands; the cube stays a good reference in the same frame. Bambu Studio warns about a floating region; that is intended. | 3–5 min of strands, **or at once if a strand reaches the nozzle** |
 | `D_pillar_8x8x60.stl` | **D** Natural detachment | Print with **no brim** at normal speed. If it survives to 60 mm, keep the frames as `ok` data of a different shape. | 3 min after it falls |
-| `E_two_cubes.stl` | **E** Two parts | Repeat A or B on **one** of the two cubes; the other is the good reference. Also repeat A–C with the chamber light off. | As for A/B |
+| `E_two_cubes.stl` | **E** Two parts | Repeat A or B on **one** of the two cubes; the other is the good reference. Also repeat A–C with the chamber light off. The automatic crop should cover both cubes with **one** crop. | As for A/B |
+| `A_B_cube_20x20x15.stl` | **F** Part at the edge | Place the cube in a corner: in Bambu Studio, *Object* → *Position* X = 15, Y = 15 (front-left, closest to the camera), and in a second run X = 241, Y = 241 (back-right, farthest). Then repeat A or B. Checks that the automatic crop still contains a part near the edge of the plate. | As for A/B |
+| `G_far_cubes.stl` | **G** Two parts far apart | Leave the pair centred (cubes at about (38, 208) and (218, 48)). Repeat A or B on **one** cube. The automatic crop gives each cube its own crop and the monitor checks them in turn; the alert must come from the disturbed cube. | As for A/B |
+| `calib_towers.stl` | Camera calibration | Print as is, centred, no brim. Only needed when the included calibration does not fit your printer (see below). | When finished |
 
-Tip for A, B and E: add a pause in the slicer at layer 50 (10 mm at 0.20 mm layers): right-click the layer slider in the Preview tab → *Add pause*. The pause time is then exact and matches the printer's own layer counter.
+Tip for A, B, E, F and G: add a pause in the slicer at layer 50 (10 mm at 0.20 mm layers): right-click the layer slider in the Preview tab → *Add pause*. The pause time is then exact and matches the printer's own layer counter.
 
 ## Safety
 
@@ -40,3 +43,31 @@ Tip for A, B and E: add a pause in the slicer at layer 50 (10 mm at 0.20 mm laye
 ## Labeling
 
 Write down the clock time of each pause, intervention and resume. Then, in `labels.csv`: frames before the intervention are `ok`; frames from ~30 s after resume are `failure` with `problem` = `air_printing` (A), `detached` (B, D) or `spaghetti` (C); frames during the pause or with a hand in view are `skip`. Keep each test in its own folder.
+
+## Checking the automatic crop
+
+With `"record_frames": true` (or the 10 s capture running), draw the parts and crops on the recorded frames:
+
+```bash
+platesentry --overlay data/dataset
+platesentry --overlay data/captures/<folder> --reference data/jobs/<job>.3mf
+```
+
+On every frame the blue outline is the plate at the current bed height, orange the parts' footprints, yellow each part's padded box and green the crop sent to the model. The strands of a failed part must be inside the green box.
+
+## Calibrating the camera
+
+PlateSentry includes a calibration for the P1S camera (`platesentry/cameras/p1s.json`, fitted on one printer: 41 points, 8 px RMS). Every P1S has the camera in the same place, so it should fit yours; check it with `--overlay` first. If the plate outline is off by more than a few millimetres, or you have another printer:
+
+1. Print `calib_towers.stl` with `"record_frames": true` or the 10 s capture running. The towers' bed positions are in the job's 3MF (`platesentry --project <job>.3mf`, `geometry.parts`): with the model centred they are 10 mm squares at (30, 30), (216, 30), (30, 216), (216, 216) and (123, 123).
+2. Pick three or four frames at different heights (for example layers 20, 80 and 150), and in each one note the pixel of every tower corner you can see clearly, at its top (`h` = the layer's height) and where it meets the plate (`h` = 0). An image viewer that shows the cursor position is enough. Plate corners and points along the plate's edges help too: leave `x` or `y` empty when only one coordinate is known.
+3. Write them to a CSV like [`tools/calibration/p1s_points.csv`](../calibration/p1s_points.csv): `frame, x, y, h, z_now, u, v, note`, where `z_now` is the layer's height (`; Z_HEIGHT:` in the gcode, or `layer × layer height`).
+4. Fit, starting from the included calibration, and check each point's error (a misclicked point stands out):
+
+   ```bash
+   python tools/calibrate_camera.py my_points.csv --init platesentry/cameras/p1s.json -o my_camera.json --printer "Bambu Lab P1S"
+   ```
+
+5. Set `"camera_calibration": "my_camera.json"` and check again with `--overlay`.
+
+About 20 points spread over the plate and over at least three bed heights are enough when starting from the included calibration; aim for an RMS under 10 px.

@@ -6,6 +6,8 @@ Writes small ASCII STL files, one per planned test, into tools/test_prints/:
   C_spaghetti_island.stl       test C: 20 mm cube + a floating 30x10 mm island from z = 12 mm
   D_pillar_8x8x60.stl          test D: tall thin pillar, no brim, for natural detachment
   E_two_cubes.stl              test E: two 20x20x15 cubes 40 mm apart on one plate
+  G_far_cubes.stl              test G: two 20x20x15 cubes at opposite corners (automatic crop, two crops)
+  calib_towers.stl             five 10x10x30 towers at the plate corners and centre (camera calibration)
 
   python tools/failure_models.py [--out tools/test_prints]
 
@@ -98,6 +100,23 @@ MODELS = {
     "E_two_cubes": [
         box(0, 0, 20, 20, 0, 15),
         box(40, 0, 20, 20, 0, 15),
+    ],
+    # G: two parts far apart, back-left and front-right, so the automatic crop gives each its own crop and the
+    # monitor checks them in turn. Bambu Studio centres the pair: about (38, 208) and (218, 48) on a P1S plate.
+    # Disturb only one cube (as in A or B).
+    "G_far_cubes": [
+        box(0, 160, 20, 20, 0, 15),
+        box(180, 0, 20, 20, 0, 15),
+    ],
+    # Camera calibration: towers 30 mm in from each corner of a 256 mm plate and one in the centre. Centred by
+    # the slicer, their corners are at known bed positions to click in a few frames (tools/calibrate_camera.py).
+    # Also gives "ok" frames of five parts spread over the plate.
+    "calib_towers": [
+        box(0, 0, 10, 10, 0, 30),
+        box(186, 0, 10, 10, 0, 30),
+        box(0, 186, 10, 10, 0, 30),
+        box(186, 186, 10, 10, 0, 30),
+        box(93, 93, 10, 10, 0, 30),
     ],
 }
 

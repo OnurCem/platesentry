@@ -1,0 +1,170 @@
+solid G_far_cubes
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 160 0
+      vertex 0 180 0
+      vertex 20 180 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 160 0
+      vertex 20 180 0
+      vertex 20 160 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 160 15
+      vertex 20 160 15
+      vertex 20 180 15
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 160 15
+      vertex 20 180 15
+      vertex 0 180 15
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 160 0
+      vertex 20 160 0
+      vertex 20 160 15
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 160 0
+      vertex 20 160 15
+      vertex 0 160 15
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 20 180 0
+      vertex 0 180 0
+      vertex 0 180 15
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 20 180 0
+      vertex 0 180 15
+      vertex 20 180 15
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 20 160 0
+      vertex 20 180 0
+      vertex 20 180 15
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 20 160 0
+      vertex 20 180 15
+      vertex 20 160 15
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 180 0
+      vertex 0 160 0
+      vertex 0 160 15
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 180 0
+      vertex 0 160 15
+      vertex 0 180 15
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 180 0 0
+      vertex 180 20 0
+      vertex 200 20 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 180 0 0
+      vertex 200 20 0
+      vertex 200 0 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 180 0 15
+      vertex 200 0 15
+      vertex 200 20 15
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 180 0 15
+      vertex 200 20 15
+      vertex 180 20 15
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 180 0 0
+      vertex 200 0 0
+      vertex 200 0 15
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 180 0 0
+      vertex 200 0 15
+      vertex 180 0 15
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 200 20 0
+      vertex 180 20 0
+      vertex 180 20 15
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 200 20 0
+      vertex 180 20 15
+      vertex 200 20 15
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 200 0 0
+      vertex 200 20 0
+      vertex 200 20 15
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 200 0 0
+      vertex 200 20 15
+      vertex 200 0 15
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 180 20 0
+      vertex 180 0 0
+      vertex 180 0 15
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 180 20 0
+      vertex 180 0 15
+      vertex 180 20 15
+    endloop
+  endfacet
+endsolid G_far_cubes

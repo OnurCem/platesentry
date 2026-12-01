@@ -236,7 +236,7 @@ function render(s) {
   const camOk = s.camera_age_sec != null && s.camera_age_sec < 30;
   pill($("p-camera"), camOk ? "ok" : "bad", camOk ? "Camera: live" : "Camera: no image");
   $("cam-empty").hidden = camOk;
-  pill($("p-model"), s.last_error ? "bad" : "", "Model: " + s.model);
+  pill($("p-model"), s.last_error ? "bad" : "", "Model: " + s.model + (s.crop_source ? " · crop: " + s.crop_source : ""));
 
   if (!busy) $("mon").checked = s.monitoring;
   const streak = $("streak");

@@ -36,6 +36,9 @@ SCHEMA = {
 # The model gives no usable confidence (it said 0.95 for nearly everything), so a flagged frame gets a fixed one.
 FLAG_CONFIDENCE = 0.9
 
+# analyze(crop=...) not given: use the detector's own crop.
+DEFAULT_CROP = object()
+
 
 def crop_jpeg(jpeg: bytes, box: Optional[Sequence[float]]) -> bytes:
     """Crops a JPEG to `box` = [left, top, right, bottom] as fractions of the frame (None = whole frame)."""
@@ -76,13 +79,16 @@ class OllamaDetector:
         self.crop = crop
 
     def analyze(self, jpeg: bytes, status: Optional[Dict[str, Any]] = None,
-                reference: Optional[Dict[str, Any]] = None, height_mm: Optional[float] = None) -> Dict[str, Any]:
+                reference: Optional[Dict[str, Any]] = None, height_mm: Optional[float] = None,
+                crop: Any = DEFAULT_CROP) -> Dict[str, Any]:
+        """`crop` overrides the detector's own crop for this frame (None = whole frame)."""
         # status, reference and height_mm are accepted for the callers' sake but deliberately not shown to the
         # model (see PROMPT).
+        box = self.crop if crop is DEFAULT_CROP else crop
         body = {
             "model": self.model,
             "prompt": PROMPT,
-            "images": [base64.b64encode(crop_jpeg(jpeg, self.crop)).decode("ascii")],
+            "images": [base64.b64encode(crop_jpeg(jpeg, box)).decode("ascii")],
             "format": SCHEMA,
             "stream": False,
             "options": {"temperature": 0},
@@ -100,4 +106,5 @@ class OllamaDetector:
             return {"verdict": "uncertain", "problem": "other", "confidence": 0.0, "reason": "invalid model output"}
         result = decide(obs)
         result["observation"] = str(obs.get("description", ""))
+        result["crop"] = list(box) if box else None
         return result

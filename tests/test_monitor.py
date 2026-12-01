@@ -77,6 +77,7 @@ class PreparationTrackingTest(unittest.TestCase):
         m.cfg.update(auto_pause=False, model="m", check_interval_sec=30, failures_to_alert=3)
         m.reference = None
         m.reference_status, m.streak, m.last_error, m.last_check = "Ready", 0, "", 0.0
+        m.crop_source = ""
         m.history, m.alerts_dir = [], "/nonexistent"
         result = {}
         t = threading.Thread(target=lambda: result.update(m.state()), daemon=True)

@@ -91,6 +91,33 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual(Image.open(io.BytesIO(base64.b64decode(sent["images"][0]))).size, (100, 50))
         self.assertEqual((res["verdict"], res["observation"]), ("failure", "loose filament"))
 
+    def test_crop_per_call_overrides_the_detector_crop(self):
+        obs = {"description": "a cube", "solid_part_on_plate": True, "loose_tangled_strands": False}
+        import base64
+        sent = {}
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake_urlopen(req, timeout):
+            sent.update(json.loads(req.data))
+            return Resp(json.dumps({"response": json.dumps(obs)}).encode())
+
+        det = OllamaDetector(crop=[0, 0, 0.5, 0.5])
+        with mock.patch("urllib.request.urlopen", fake_urlopen):
+            res = det.analyze(jpeg(), crop=[0.5, 0, 1, 1])
+            self.assertEqual(Image.open(io.BytesIO(base64.b64decode(sent["images"][0]))).size, (100, 100))
+            self.assertEqual(res["crop"], [0.5, 0, 1, 1])
+            res = det.analyze(jpeg(), crop=None)  # whole frame
+            self.assertEqual(Image.open(io.BytesIO(base64.b64decode(sent["images"][0]))).size, (200, 100))
+            self.assertIsNone(res["crop"])
+            det.analyze(jpeg())  # the detector's own crop
+            self.assertEqual(Image.open(io.BytesIO(base64.b64decode(sent["images"][0]))).size, (100, 50))
+
     def test_invalid_output_is_uncertain(self):
         self.assertEqual(self.run_analyze("not json")[0]["verdict"], "uncertain")
         self.assertEqual(self.run_analyze("[1, 2]")[0]["verdict"], "uncertain")

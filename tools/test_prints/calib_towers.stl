@@ -1,0 +1,422 @@
+solid calib_towers
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 0 0
+      vertex 0 10 0
+      vertex 10 10 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 0 0
+      vertex 10 10 0
+      vertex 10 0 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 30
+      vertex 10 0 30
+      vertex 10 10 30
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 30
+      vertex 10 10 30
+      vertex 0 10 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 0 0
+      vertex 10 0 0
+      vertex 10 0 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 0 0
+      vertex 10 0 30
+      vertex 0 0 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 10 10 0
+      vertex 0 10 0
+      vertex 0 10 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 10 10 0
+      vertex 0 10 30
+      vertex 10 10 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 10 0 0
+      vertex 10 10 0
+      vertex 10 10 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 10 0 0
+      vertex 10 10 30
+      vertex 10 0 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 10 0
+      vertex 0 0 0
+      vertex 0 0 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 10 0
+      vertex 0 0 30
+      vertex 0 10 30
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 186 0 0
+      vertex 186 10 0
+      vertex 196 10 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 186 0 0
+      vertex 196 10 0
+      vertex 196 0 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 186 0 30
+      vertex 196 0 30
+      vertex 196 10 30
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 186 0 30
+      vertex 196 10 30
+      vertex 186 10 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 186 0 0
+      vertex 196 0 0
+      vertex 196 0 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 186 0 0
+      vertex 196 0 30
+      vertex 186 0 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 196 10 0
+      vertex 186 10 0
+      vertex 186 10 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 196 10 0
+      vertex 186 10 30
+      vertex 196 10 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 196 0 0
+      vertex 196 10 0
+      vertex 196 10 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 196 0 0
+      vertex 196 10 30
+      vertex 196 0 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 186 10 0
+      vertex 186 0 0
+      vertex 186 0 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 186 10 0
+      vertex 186 0 30
+      vertex 186 10 30
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 186 0
+      vertex 0 196 0
+      vertex 10 196 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 186 0
+      vertex 10 196 0
+      vertex 10 186 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 186 30
+      vertex 10 186 30
+      vertex 10 196 30
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 186 30
+      vertex 10 196 30
+      vertex 0 196 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 186 0
+      vertex 10 186 0
+      vertex 10 186 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 186 0
+      vertex 10 186 30
+      vertex 0 186 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 10 196 0
+      vertex 0 196 0
+      vertex 0 196 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 10 196 0
+      vertex 0 196 30
+      vertex 10 196 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 10 186 0
+      vertex 10 196 0
+      vertex 10 196 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 10 186 0
+      vertex 10 196 30
+      vertex 10 186 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 196 0
+      vertex 0 186 0
+      vertex 0 186 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 196 0
+      vertex 0 186 30
+      vertex 0 196 30
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 186 186 0
+      vertex 186 196 0
+      vertex 196 196 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 186 186 0
+      vertex 196 196 0
+      vertex 196 186 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 186 186 30
+      vertex 196 186 30
+      vertex 196 196 30
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 186 186 30
+      vertex 196 196 30
+      vertex 186 196 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 186 186 0
+      vertex 196 186 0
+      vertex 196 186 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 186 186 0
+      vertex 196 186 30
+      vertex 186 186 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 196 196 0
+      vertex 186 196 0
+      vertex 186 196 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 196 196 0
+      vertex 186 196 30
+      vertex 196 196 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 196 186 0
+      vertex 196 196 0
+      vertex 196 196 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 196 186 0
+      vertex 196 196 30
+      vertex 196 186 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 186 196 0
+      vertex 186 186 0
+      vertex 186 186 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 186 196 0
+      vertex 186 186 30
+      vertex 186 196 30
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 93 93 0
+      vertex 93 103 0
+      vertex 103 103 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 93 93 0
+      vertex 103 103 0
+      vertex 103 93 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 93 93 30
+      vertex 103 93 30
+      vertex 103 103 30
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 93 93 30
+      vertex 103 103 30
+      vertex 93 103 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 93 93 0
+      vertex 103 93 0
+      vertex 103 93 30
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 93 93 0
+      vertex 103 93 30
+      vertex 93 93 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 103 103 0
+      vertex 93 103 0
+      vertex 93 103 30
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 103 103 0
+      vertex 93 103 30
+      vertex 103 103 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 103 93 0
+      vertex 103 103 0
+      vertex 103 103 30
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 103 93 0
+      vertex 103 103 30
+      vertex 103 93 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 93 103 0
+      vertex 93 93 0
+      vertex 93 93 30
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 93 103 0
+      vertex 93 93 30
+      vertex 93 103 30
+    endloop
+  endfacet
+endsolid calib_towers

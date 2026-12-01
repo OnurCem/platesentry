@@ -203,6 +203,25 @@ Three things stacked up: the job context made the model describe what it expecte
 
 The five false flags are all on the 100 mm part's folded, draped surface, which the model calls "uneven filament". The crop's bottom edge is at the bottom of the frame because the P1S bed moves down as the print grows (see the README, *Cropping the frame*). The detachment and air-printing frames that are caught are the ones with strands; a part that is missing or moved is still invisible to a single frame. Like everything here, these are a few prints of one part shape and one filament, not a general recall figure.
 
+### Third results: automatic crop
+
+The fixed crop only fits parts near the middle of the plate. The automatic crop (`"auto_crop": true`, `platesentry/autocrop.py`) computes it per frame:
+
+- **Where the parts are.** The sliced 3MF the printer runs has no meshes, and `plate_N.json`'s boxes cover only the first layer (test C's floating island is missing from it). The extrusion moves in the 3MF's gcode give the real footprint: a 5 mm grid of extruded cells, grouped into parts, plus the exact Z of every layer (`; Z_HEIGHT:`). The purge line, prime tower and start/end gcode are left out.
+- **Where that is in the frame.** A pinhole camera with an equidistant fisheye lens (12 parameters), fitted by Levenberg–Marquardt in plain Python to 41 points read off recorded P1S frames: cube corners at several layers, the plate's front-right corner traced over a 100 mm print, and points along the plate's edges (with one coordinate unknown). RMS 8 px. The camera sits about 17 mm left of and 20 mm behind the plate's front-left corner, 14 mm above the nozzle plane. Because the bed moves and the camera does not, a point at height h on the part is at h − Z in camera terms.
+- **The crop.** Each part's footprint + 12 mm, from the plate to its printed height + 8 mm, projected and padded; at least 360 px, grown downwards only. Parts far apart get separate crops that the monitor checks in turn, one model call per check.
+
+`platesentry --overlay` draws all of this on recorded frames; the boxes enclosed the parts and the spaghetti on every frame checked, from layer 1 to 100 mm. All 155 labeled frames, `gemma3:4b`:
+
+| | Fixed crop `[0.28, 0.19, 0.78, 1.0]` | Automatic crop |
+|---|---|---|
+| Failure frames flagged | 7 / 11 (detachment 2/4, air printing 2/4, spaghetti 3/3) | 7 / 11 (detachment 1/4, air printing 3/4, spaghetti 3/3) |
+| Good frames flagged | 5 / 144 | 20 / 144 (18 / 144 in a first run whose crop reached up into the toolhead) |
+| Alerts (3 in a row) on the good 100 mm print | 0 | 2 |
+| Latency mean / p95 | 15 / 17 s | 19 / 22 s |
+
+On the cube tests the automatic crop is smaller than the fixed one (about 430 × 430 px against 640 × 583), and it gives the same recall. The extra false flags are all on the 100 mm part from layer 417 on, where its folded, draped surface fills the crop; the automatic crop there, `[0.21, 0.33, 0.74, 1.0]`, differs from the fixed one by less than a tenth of the frame on each side. So the model's answer on that surface changes with small changes of framing, and the fixed crop's 5 / 144 is partly luck. It is off by default until it does at least as well on false flags. Next: prints with parts at the edges and far apart (tests F and G in `tools/test_prints/README.md`), where the fixed crop cannot see the parts at all, and more good prints of tall parts with rough surfaces.
+
 ## Limitations and next steps
 
 - **Only strands are detected.** With the observe-then-decide detector, 7 of 11 failure frames are flagged, all through strands (see [second results](#second-results-the-model-observes-the-code-decides)). Missing or moved parts need a comparison over time, such as the per-print anomaly bank in [TRAINING.md](TRAINING.md#10-next-steps).

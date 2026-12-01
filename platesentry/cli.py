@@ -5,6 +5,7 @@
   platesentry --test-image photo.jpg       run the model on a photo
   platesentry --project "Job name"         find, download and read a job's 3MF
   platesentry --eval data/dataset          evaluate models on labeled frames
+  platesentry --overlay data/dataset       draw the parts and crops on recorded frames
 """
 
 import argparse
@@ -15,6 +16,7 @@ import time
 from typing import Any, Dict, Optional
 
 from . import __version__
+from .autocrop import CropPlanner
 from .camera import PrinterCamera
 from .config import load_config
 from .dataset import load_labeled
@@ -52,6 +54,27 @@ def cmd_snapshot(cfg: Dict[str, Any], out: str) -> int:
     return 0
 
 
+def crop_analyzer(cfg: Dict[str, Any], model: str):
+    """Analyzes a frame on every crop the planner chooses (all groups of parts at once, unlike the monitor,
+    which checks one group per call): failure if any crop shows one, else ok if any is ok."""
+    det = OllamaDetector(model, cfg["ollama_url"], crop=cfg["crop"])
+    planner = CropPlanner(cfg)
+
+    def analyze(frame, status=None, ref=None, height=None):
+        status = status or {}
+        crops, source = planner.plan(frame, ref, status.get("layer"), status.get("total_layers"),
+                                     status.get("percent"))
+        results = [det.analyze(frame, status, ref, height, crop=c) for c in crops]
+        pick = (next((r for r in results if r.get("verdict") == "failure"), None)
+                or next((r for r in results if r.get("verdict") == "ok"), None) or results[0])
+        out = dict(pick)
+        out["crop_source"] = source
+        out["crops"] = [r.get("crop") for r in results]
+        return out
+
+    return analyze
+
+
 def cmd_test_image(cfg: Dict[str, Any], path: str, reference: Optional[str], layer: Optional[str]) -> int:
     with open(path, "rb") as f:
         jpeg = f.read()
@@ -61,9 +84,8 @@ def cmd_test_image(cfg: Dict[str, Any], path: str, reference: Optional[str], lay
         cur, total = (int(x) for x in layer.split("/"))
         status = {"layer": cur, "total_layers": total, "percent": round(100 * cur / total)}
         height = expected_height(ref, cur, total)
-    det = OllamaDetector(cfg["model"], cfg["ollama_url"], crop=cfg["crop"])
     t = time.time()
-    print(json.dumps(det.analyze(jpeg, status, ref, height), ensure_ascii=False, indent=2))
+    print(json.dumps(crop_analyzer(cfg, cfg["model"])(jpeg, status, ref, height), ensure_ascii=False, indent=2))
     print("took %.1f s" % (time.time() - t))
     return 0
 
@@ -98,7 +120,7 @@ def cmd_eval(cfg: Dict[str, Any], root: str, models: Optional[str], ablate: bool
     print("Evaluating %d frames (%d failures) with %s" % (len(rows), failures, ", ".join(names)))
 
     def make_analyzer(model: str):
-        return OllamaDetector(model, cfg["ollama_url"], crop=cfg["crop"]).analyze
+        return crop_analyzer(cfg, model)
 
     results = evaluate(rows, root, names, make_analyzer, cfg["min_confidence"], ablate_reference=ablate,
                        use_reference=not no_reference)
@@ -109,19 +131,41 @@ def cmd_eval(cfg: Dict[str, Any], root: str, models: Optional[str], ablate: bool
     return 0
 
 
+def cmd_overlay(cfg: Dict[str, Any], root: str, reference: Optional[str], out: Optional[str]) -> int:
+    from .camera_model import CameraModel, load_camera
+    from .overlay import overlay_folder
+
+    printer_model = None
+    if reference:
+        printer_model = ((read_project(reference).get("geometry") or {}).get("printer_model"))
+    cam = load_camera(cfg["camera_calibration"], printer_model or "Bambu Lab P1S")
+    if not isinstance(cam, CameraModel):
+        log.error("No camera calibration (set camera_calibration in the config)")
+        return 1
+    out = out or os.path.join(root, "overlay")
+    sheet = overlay_folder(root, cam, out, reference,
+                           {"pad_mm": cfg["crop_pad_mm"], "max_groups": cfg["crop_max_groups"]})
+    print("Frames with parts and crops drawn on:", out)
+    print("Contact sheet:", sheet)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="platesentry",
                                  description="Local print-failure detection for Bambu Lab printers")
     ap.add_argument("--config", default="config.json", help="config file (default: config.json)")
     ap.add_argument("--snapshot", metavar="FILE", help="save one camera frame and exit")
     ap.add_argument("--test-image", metavar="FILE", help="analyze a photo and exit")
-    ap.add_argument("--reference", metavar="3MF", help="with --test-image: 3MF to use as reference")
+    ap.add_argument("--reference", metavar="3MF", help="with --test-image or --overlay: the job's 3MF")
     ap.add_argument("--layer", metavar="N/TOTAL", help="with --test-image: progress, e.g. 120/300")
     ap.add_argument("--project", metavar="JOB", help="read a job's 3MF (printer or local file) and exit")
     ap.add_argument("--eval", metavar="DATASET_DIR", help="evaluate models on a labeled dataset and exit")
     ap.add_argument("--models", metavar="M1,M2", help="with --eval: models to compare (default: config model)")
     ap.add_argument("--ablate-reference", action="store_true", help="with --eval: run with and without the 3MF")
     ap.add_argument("--no-reference", action="store_true", help="with --eval: do not use the 3MF reference")
+    ap.add_argument("--overlay", metavar="DIR",
+                    help="draw the parts and crops on a dataset (labels.csv) or capture folder (index.csv) and exit")
+    ap.add_argument("--out", metavar="DIR", help="with --overlay: output folder (default: DIR/overlay)")
     ap.add_argument("--no-web", action="store_true", help="do not start the web UI")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
@@ -130,6 +174,8 @@ def main() -> int:
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     cfg = load_config(args.config)
 
+    if args.overlay:
+        return cmd_overlay(cfg, args.overlay, args.reference, args.out)
     if args.eval:
         return cmd_eval(cfg, args.eval, args.models, args.ablate_reference, args.no_reference)
     if args.test_image:

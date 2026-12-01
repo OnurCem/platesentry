@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional
 
 COLUMNS = [
     "file", "label", "problem", "job", "layer", "total_layers", "percent", "reference",
-    "predicted_verdict", "predicted_problem", "confidence", "model", "latency_s", "reason",
+    "predicted_verdict", "predicted_problem", "confidence", "model", "latency_s", "reason", "crop",
 ]
 
 
@@ -62,11 +62,17 @@ class FrameRecorder:
             "predicted_verdict": result.get("verdict", ""), "predicted_problem": result.get("problem", ""),
             "confidence": result.get("confidence", ""), "model": model, "latency_s": round(latency_s, 2),
             "reason": result.get("reason", ""),
+            "crop": " ".join("%.4f" % v for v in result["crop"]) if result.get("crop") else "",
         }
         with self._lock:
             new = not os.path.exists(self.csv_path)
+            columns = COLUMNS
+            if not new:
+                # A labels.csv from an older version keeps its columns (a new column is left out, not misaligned).
+                with open(self.csv_path, newline="", encoding="utf-8") as f:
+                    columns = next(csv.reader(f), None) or COLUMNS
             with open(self.csv_path, "a", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=COLUMNS)
+                writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
                 if new:
                     writer.writeheader()
                 writer.writerow(row)

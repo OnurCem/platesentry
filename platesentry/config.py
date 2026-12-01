@@ -23,7 +23,13 @@ DEFAULTS: Dict[str, Any] = {
     "min_layer": 2,            # skip analysis until roughly this many layers are printed
     "failures_to_alert": 3,
     "min_confidence": 0.6,
-    "crop": None,              # [left, top, right, bottom] as fractions of the frame: the plate area sent to the model
+    "auto_crop": False,        # crop the frame to the job's parts (3MF + camera calibration); off until it beats the
+                               # manual crop on false flags (docs/DESIGN.md, "Third results")
+    "crop": None,              # manual crop when the automatic one is off or not possible: [left, top, right, bottom]
+                               # as fractions of the frame; None = whole frame
+    "camera_calibration": None,  # calibration JSON (tools/calibrate_camera.py); None = the one shipped for the printer
+    "crop_pad_mm": 12,         # margin around each part for strands next to it
+    "crop_max_groups": 3,      # parts far apart are checked one crop at a time; more groups than this = one crop
     "use_reference": True,     # download the job's 3MF and show its preview in the web UI (not sent to the model)
     "record_frames": False,    # save analyzed frames to <data_dir>/dataset for labeling and evaluation
     # Actions

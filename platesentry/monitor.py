@@ -8,6 +8,7 @@ import time
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
+from .autocrop import CropPlanner
 from .camera import PrinterCamera
 from .dataset import FrameRecorder
 from .detector import OllamaDetector
@@ -89,6 +90,7 @@ class Monitor:
             from .printer import PrinterStatus
             self.printer = PrinterStatus(cfg["printer_ip"], cfg["access_code"], cfg["serial"], cfg["mqtt_port"])
         self.detector = OllamaDetector(cfg["model"], cfg["ollama_url"], crop=cfg["crop"])
+        self.crops = CropPlanner(cfg)
         self.recorder = FrameRecorder(os.path.join(self.data_dir, "dataset")) if cfg["record_frames"] else None
         self.notifier = Notifier(cfg["ntfy_topic"], cfg["ntfy_server"])
 
@@ -96,6 +98,10 @@ class Monitor:
         self.stop_event = threading.Event()
         self.enabled = True
         self.streak = 0
+        self.group_streaks: List[int] = [0]  # failure streak per crop (parts far apart are checked in turn)
+        self.next_group = 0
+        self.recheck_group: Optional[int] = None  # the crop that just showed a failure is checked again next
+        self.crop_source = ""
         self.alerted = False
         self.history: collections.deque = collections.deque(maxlen=50)
         self.last_error = ""
@@ -176,6 +182,7 @@ class Monitor:
                 "model": self.cfg["model"],
                 "interval": self.cfg["check_interval_sec"],
                 "streak": self.streak,
+                "crop_source": self.crop_source,
                 "failures_to_alert": self.cfg["failures_to_alert"],
                 "last_error": self.last_error,
                 "last_check": self.last_check,
@@ -215,6 +222,7 @@ class Monitor:
             self.enabled = enabled
             if not enabled:
                 self.streak, self.alerted = 0, False
+                self.group_streaks = [0] * len(self.group_streaks)
         log.info("Monitoring %s", "enabled" if enabled else "disabled")
 
     def pause_print(self) -> Tuple[bool, str]:
@@ -247,6 +255,7 @@ class Monitor:
                     if state != "RUNNING":
                         with self.lock:
                             self.streak, self.alerted = 0, False
+                            self.group_streaks = [0] * len(self.group_streaks)
                     last_state = state
 
                 if self.printer and state in ("PREPARE", "RUNNING", "PAUSE"):
@@ -269,13 +278,30 @@ class Monitor:
             if self.printer:
                 self.printer.stop()
 
+    def _pick_crop(self, frame: bytes, ref: Optional[Dict[str, Any]], status: Dict[str, Any]) -> Tuple[int, Any]:
+        """The crop to check now: the one that just showed a failure again, else the next one in turn."""
+        crops, source = self.crops.plan(frame, ref, status.get("layer"), status.get("total_layers"),
+                                        status.get("percent"))
+        with self.lock:
+            if len(crops) != len(self.group_streaks):
+                self.group_streaks = [0] * len(crops)  # the grouping changed: start over
+                self.next_group, self.recheck_group = 0, None
+            if self.recheck_group is not None and self.recheck_group < len(crops):
+                idx = self.recheck_group
+            else:
+                idx = self.next_group % len(crops)
+                self.next_group = idx + 1
+            self.crop_source = source if len(crops) == 1 else "%s, %d of %d" % (source, idx + 1, len(crops))
+        return idx, crops[idx]
+
     def _check(self, frame: bytes, status: Dict[str, Any], captured_at: Optional[float] = None) -> None:
         with self.lock:
             ref = self.reference
         height = expected_height(ref, status.get("layer"), status.get("total_layers"), status.get("percent"))
         try:
+            group, crop = self._pick_crop(frame, ref, status)
             t = time.time()
-            res = self.detector.analyze(frame, status, ref, height)
+            res = self.detector.analyze(frame, status, ref, height, crop=crop)
             dt = time.time() - t
         except Exception as exc:
             log.error("Analysis failed (is Ollama running?): %s", exc)
@@ -298,17 +324,26 @@ class Monitor:
         with self.lock:
             self.last_error = ""
             self.last_check = time.time()
+            if group >= len(self.group_streaks):  # regrouped while the model was busy
+                self.group_streaks = [0] * (group + 1)
             if res.get("verdict") == "failure" and float(res.get("confidence", 0)) >= self.cfg["min_confidence"]:
-                self.streak += 1
+                self.group_streaks[group] += 1
+                self.recheck_group = group
                 alert_file = time.strftime("%Y%m%d-%H%M%S") + "-%s.jpg" % safe_name(str(res.get("problem")))
-            elif res.get("verdict") == "ok":
-                self.streak, self.alerted = 0, False
+            else:
+                self.recheck_group = None
+                if res.get("verdict") == "ok":
+                    self.group_streaks[group] = 0
             # "uncertain" leaves the streak unchanged
+            self.streak = max(self.group_streaks)
+            if self.streak == 0:
+                self.alerted = False
             self.history.append({
                 "time": time.time(), "layer": status.get("layer"), "total_layers": status.get("total_layers"),
                 "percent": status.get("percent"), "verdict": res.get("verdict"), "problem": res.get("problem"),
                 "confidence": res.get("confidence"), "reason": res.get("reason"),
-                "duration": round(dt, 1), "image": alert_file,
+                "duration": round(dt, 1), "image": alert_file, "crop": res.get("crop"),
+                "crop_source": self.crop_source,
             })
             fire = self.streak >= self.cfg["failures_to_alert"] and not self.alerted
             if fire:

@@ -31,4 +31,4 @@ packages = ["platesentry"]
 version = { attr = "platesentry.__version__" }
 
 [tool.setuptools.package-data]
-platesentry = ["web_ui.html"]
+platesentry = ["web_ui.html", "cameras/*.json"]

@@ -26,7 +26,7 @@ flowchart LR
 - **Zero-shot vision-language model, run locally.** No training data and no cloud API; any Ollama vision model can be used (default `gemma3:4b`).
 - **The model observes, the code decides.** The model is asked only what is on the plate (a description, "is there a solid part?", "are there loose tangled strands?") as JSON at temperature 0. Loose strands make a frame a failure; no part seen makes it `uncertain`. When `gemma3:4b` had to choose the verdict itself, it described the strands and still answered `ok`.
 - **No job context in the prompt.** The job's 3MF is pulled from the printer for the web UI, but its preview and the expected height are not shown to the model: a small model copies them into its answer ("the cube is clearly visible") instead of reading the frame.
-- **Cropped to the plate.** An optional crop sends only the part of the frame where parts are printed, so small parts and thin strands are not lost when the model shrinks the image.
+- **Cropped to the plate.** Only the part of the frame where parts are printed is sent, so small parts and thin strands are not lost when the model shrinks the image. An experimental automatic crop follows the job's parts and the bed from the 3MF and a calibrated camera model.
 - **Gated by the printer's state machine.** No analysis during heating, leveling or the first layers.
 - **Temporal filtering.** N failures in a row are needed before an alert, which trades a few minutes of delay for far fewer false alarms.
 - **Measurable.** Frames can be recorded, labeled and replayed through several models to compare precision, recall and latency ([evaluation](#evaluation)).
@@ -147,7 +147,7 @@ Your computer must stay awake while it monitors a print; PlateSentry does not pr
 
 Every `check_interval_sec` seconds, while the printer is printing:
 
-1. The latest camera frame is cropped to `crop` (if set) and sent to the local model, without any job context.
+1. The latest camera frame is cropped (see [Cropping the frame](#cropping-the-frame)) and sent to the local model, without any job context.
 2. The model describes the plate and answers two yes/no questions: is there a solid part, and are there loose tangled strands.
 3. PlateSentry turns that into a verdict: strands → `failure` (`spaghetti`); a part and no strands → `ok`; no part seen → `uncertain` (the 4B model also "sees" a part on an empty plate, so a missing part is not trusted as air printing).
 4. A `failure` raises the streak; an `ok` resets it; `uncertain` leaves it unchanged. When the streak reaches `failures_to_alert`, you get a notification (and, if enabled and possible, the print is paused).
@@ -162,7 +162,23 @@ The model shrinks every image to about 900 × 900 pixels, so on a whole 1280 × 
 "crop": [0.28, 0.19, 0.78, 1.0]
 ```
 
-The bottom stays at `1.0` because on a P1S the bed moves down as the print grows: the plate and the base of a 100 mm part end up at the bottom of the frame, while the top of the part stays just under the nozzle. Check the crop with `--snapshot` on a frame from your printer, and make it wider if you place parts near the edges of the plate: anything outside it is not checked.
+The bottom stays at `1.0` because on a P1S the bed moves down as the print grows. Anything outside the crop is not checked, so make it wider if you place parts near the edges.
+
+**Automatic crop (experimental, `"auto_crop": true`).** PlateSentry can also find the crop on its own, so it follows parts anywhere on the plate:
+
+1. **Where the parts are** comes from the job's 3MF (downloaded for the reference, so `serial` and `use_reference` are needed): the extrusion moves in its gcode give every part's footprint, overhangs and floating islands included, and the height of every layer.
+2. **Where that is in the frame** comes from a camera calibration: a model of the camera's position and wide-angle lens that turns a point on the plate into a pixel. The bed moves down as the print grows while the camera stays put, so the plate under a part drops towards the bottom of the frame and its top stays just under the nozzle; the crop follows that layer by layer. A calibration for the **P1S** (and P1P, same camera mount) is included.
+3. Each part gets a margin of `crop_pad_mm` (12 mm) for strands next to it, from the plate up to a little above its printed height. Parts close together share one crop. Parts far apart, for example in opposite corners, get one crop each, and the monitor checks one per call, in turn, so a check still takes one model call (~15 s); a crop that shows a failure is checked again next, and an alert needs `failures_to_alert` failures in a row on the same crop.
+
+If the automatic crop is not possible (no 3MF, no calibration for the printer), the manual `crop` is used, and without it the whole frame. The automatic crop places its boxes correctly on every recorded frame and catches the same 7 of 11 failure frames as the manual crop, but on the 100 mm test print it flagged 20 of 144 good frames (2 false alerts) against 5 with the manual crop, so it is off by default for now ([details](docs/DESIGN.md#third-results-automatic-crop)).
+
+The web UI shows which crop is in use next to the model name. To see the crops on your own frames (recorded with `record_frames`, or 10 s captures from `tools/capture_frames.py`):
+
+```bash
+platesentry --overlay data/dataset
+```
+
+It draws the plate's outline, each part's box and the crops on every frame, plus a contact sheet, into `data/dataset/overlay/`. If the plate outline does not line up with your plate, your camera needs its own calibration: see [Calibrating the camera](tools/test_prints/README.md#calibrating-the-camera).
 
 Flagged frames are saved in `data/alerts/`, the latest analyzed frame in `data/latest.jpg`, and downloaded 3MF files in `data/jobs/`.
 
@@ -183,7 +199,11 @@ Flagged frames are saved in `data/alerts/`, the latest analyzed frame in `data/l
 | `failures_to_alert` | `3` | Failures in a row before alerting |
 | `min_confidence` | `0.6` | Minimum model confidence to count a failure |
 | `use_reference` | `true` | Download the job's 3MF and show its preview in the web UI. It is not sent to the model (see [Results](#results)) |
-| `crop` | `null` | Part of the frame sent to the model, `[left, top, right, bottom]` as fractions of the frame; `null` = whole frame. See [Cropping the frame](#cropping-the-frame) |
+| `auto_crop` | `false` | Crop the frame to the job's parts, from the 3MF and the camera calibration. Experimental, see [Cropping the frame](#cropping-the-frame) |
+| `crop` | `null` | Manual crop when the automatic one is off or not possible: `[left, top, right, bottom]` as fractions of the frame; `null` = whole frame |
+| `camera_calibration` | `null` | Your own camera calibration JSON (`tools/calibrate_camera.py`); `null` = the one included for your printer model |
+| `crop_pad_mm` | `12` | Margin around each part, in mm, for strands next to it |
+| `crop_max_groups` | `3` | Parts far apart are checked one crop at a time; with more groups than this, one crop covers them all |
 | `record_frames` | `false` | Save every analyzed frame to `data/dataset/` for labeling and evaluation |
 | `auto_pause` | `false` | Pause on alert. Needs LAN Only Mode + Developer Mode; cloud mode rejects it |
 | `ntfy_topic` | | ntfy topic for phone push; pick a long random name, topics are public |
@@ -227,7 +247,7 @@ Small local models make mistakes, so changes to the prompt or the model should b
 .venv/bin/platesentry --eval data/dataset --models gemma3:4b,qwen2.5vl:3b
 ```
 
-The output is a table with precision, recall, F1, false-alarm rate, abstention (`uncertain`) rate, problem-type accuracy and p95 latency for each model. Every prediction is saved to `eval-<timestamp>.json` for error analysis. A frame counts as flagged exactly as in the live monitor (`failure` with at least `min_confidence`).
+The output is a table with precision, recall, F1, false-alarm rate, abstention (`uncertain`) rate, problem-type accuracy and p95 latency for each model. Every prediction is saved to `eval-<timestamp>.json` for error analysis. A frame counts as flagged exactly as in the live monitor (`failure` with at least `min_confidence`). The frame is cropped as in the monitor too; when its parts are far apart, every crop is checked and the frame counts as flagged if any crop is.
 
 A summary of the results so far is in [Results](#results).
 

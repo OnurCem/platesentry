@@ -1,0 +1,42 @@
+frame,x,y,h,z_now,u,v,note
+20261201-205232-272.jpg,102,138,9.8,9.8,544,322,C cube back-left top
+20261201-205232-272.jpg,102,118,9.8,9.8,621,318,C cube front-left top
+20261201-205232-272.jpg,122,118,9.8,9.8,662,316,C cube front-right top
+20261201-204852-926.jpg,102,138,0,2.8,546,338,C cube back-left bottom L14
+20261201-204948-082.jpg,102,138,0,4.6,546,347,C cube back-left bottom L23
+20261201-205042-115.jpg,102,138,0,6.2,546,356,C cube back-left bottom L31
+20261201-205137-129.jpg,102,138,0,8.0,546,362,C cube back-left bottom L40
+20261201-205232-272.jpg,102,138,0,9.8,546,376,C cube back-left bottom L49
+20261201-205232-272.jpg,102,118,0,9.8,621,386,C cube front-left bottom L49
+20261201-205232-272.jpg,122,118,0,9.8,662,363,C cube front-right bottom L49
+20261201-200602-896.jpg,118,138,9.8,9.8,600,326,A cube back-left top
+20261201-200602-896.jpg,118,118,9.8,9.8,688,320,A cube front-left top
+20261201-200602-896.jpg,138,118,9.8,9.8,722,318,A cube front-right top
+20261201-200215-382.jpg,118,138,0,2.8,602,342,A cube back-left bottom L14
+20261201-200309-933.jpg,118,138,0,4.4,602,353,A cube back-left bottom L22
+20261201-200408-926.jpg,118,138,0,6.2,602,362,A cube back-left bottom L31
+20261201-200506-118.jpg,118,138,0,8.0,602,371,A cube back-left bottom L40
+20261201-200602-896.jpg,118,138,0,9.8,602,381,A cube back-left bottom L49
+20261201-125108-621.jpg,256,0,0,0.2,1190,320,plate front-right corner L1
+20261201-204754-583.jpg,256,0,0,0.8,1196,322,plate front-right corner C L4
+bedside L48,256,0,0,5.66,1200,342,plate front-right corner
+bedside L121,256,0,0,18.6,1187,380,plate front-right corner
+bedside L184,256,0,0,26.6,1180,405,plate front-right corner
+bedside L249,256,0,0,36.2,1178,433,plate front-right corner
+bedside L300,256,0,0,46.4,1179,465,plate front-right corner
+bedside L373,256,0,0,56.8,1170,495,plate front-right corner
+bedside L421,256,0,0,66.4,1167,523,plate front-right corner
+bedside L489,256,0,0,78.0,1159,555,plate front-right corner
+bedside L543,256,0,0,88.8,1153,585,plate front-right corner
+bedside L592,256,0,0,98.6,1147,611,plate front-right corner
+20261201-204754-583.jpg,,0,0,0.8,1240,380,plate front edge (x unknown)
+20261201-204754-583.jpg,,0,0,0.8,1270,410,plate front edge (x unknown)
+bedside L300,,0,0,46.4,1207,650,plate front edge (x unknown)
+bedside L592,,0,0,98.6,1150,660,plate front edge (x unknown)
+bedside L300,256,,0,46.4,1149,462,plate right edge (y unknown)
+20261201-204754-583.jpg,256,,0,0.8,1165,320,plate right edge (y unknown)
+20261201-204754-583.jpg,0,,0,0.8,20,417,plate left edge (y unknown)
+20261201-204754-583.jpg,0,,0,0.8,100,466,plate left edge (y unknown)
+20261201-204754-583.jpg,0,,0,0.8,180,516,plate left edge (y unknown)
+20261201-204754-583.jpg,0,,0,0.8,260,560,plate left edge (y unknown)
+20261201-204754-583.jpg,0,,0,0.8,500,680,plate left edge (y unknown)
