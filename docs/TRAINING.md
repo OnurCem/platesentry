@@ -53,6 +53,14 @@ Useful `ok` data from the same tests: frames before the failure starts are `ok` 
 4. Keep the VLM's prediction columns as they are; they become the "teacher" labels for distillation (section 3B) and show where the VLM and the human disagree.
 5. Keep each test print in its own folder (one print = one group), so evaluation can hold out whole prints.
 
+**Recording ordinary prints unattended.** Ordinary prints of different parts are what the threshold (section 10, step 2) and the bank need. Keep PlateSentry running with `"record_frames": true` and, next to it:
+
+```bash
+.venv/bin/python tools/capture_frames.py data/captures --per-job --only-printing
+```
+
+It saves a frame every 10 s only while a print is running or paused, in one folder per print (`data/captures/<start>_<job>/`), so each print is its own group. The computer must stay awake (on macOS, for example, `caffeinate -i` in front of the command). Label these folders `ok` after a quick look, and note the time of anything unusual during a print, so those frames can be checked.
+
 ## 3. Which model first
 
 ### A. One-class anomaly detection on frozen embeddings (first)
@@ -240,5 +248,5 @@ Every frame is flagged, and the standing cube scores *lower* than the flat one. 
 2. **Threshold on held-out prints:** record more ordinary prints (different parts) and set the threshold by leave-one-print-out, never on the evaluated failures.
 3. **Detachment without strands** is not detected by the whole-frame score (section 9). Next: mask the toolhead (its position is known from the printer, or it can be segmented as the large moving white block) and compare the plate region with the same print's earlier frames; or render the expected silhouette from the 3MF.
 4. **More variety:** a second filament colour, chamber light off, two parts on the plate (test E).
-5. **Fix `record_frames` timestamps:** frames are named after the VLM call returns (about 25–40 s late), which makes time-based labeling error-prone.
+5. ~~**Fix `record_frames` timestamps.**~~ Done: recorded frames are now named after the moment the camera took them, not after the VLM answered (25–40 s later). Frames recorded before this change (all of tests A–D) still carry the late names.
 6. With failure frames from more prints, train the classifier (3B) and compare it with the anomaly score and the VLM on the same frames.

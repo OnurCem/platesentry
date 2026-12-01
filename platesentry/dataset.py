@@ -46,8 +46,12 @@ class FrameRecorder:
         return "references/" + name
 
     def record(self, frame: bytes, status: Dict[str, Any], reference_path: Optional[str],
-               result: Dict[str, Any], model: str, latency_s: float) -> str:
-        name = time.strftime("%Y%m%d-%H%M%S") + "-%03d.jpg" % (int(time.time() * 1000) % 1000)
+               result: Dict[str, Any], model: str, latency_s: float,
+               captured_at: Optional[float] = None) -> str:
+        # Name the frame after the moment the camera took it, not after the model answered
+        # (25-40 s later), so frames can be matched to the printer's timeline.
+        ts = time.time() if captured_at is None else captured_at
+        name = time.strftime("%Y%m%d-%H%M%S", time.localtime(ts)) + "-%03d.jpg" % (int(ts * 1000) % 1000)
         with open(os.path.join(self.frames_dir, name), "wb") as f:
             f.write(frame)
         row = {

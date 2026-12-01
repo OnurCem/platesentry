@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import time
 import unittest
 
 from platesentry.dataset import FrameRecorder, load_labeled
@@ -62,6 +63,12 @@ class DatasetAndEvaluateTest(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["reference"], "references/Job.3mf")
         self.assertTrue(os.path.isfile(os.path.join(self.root, rows[0]["file"])))
+
+    def test_recorder_names_frames_by_capture_time(self):
+        captured = time.mktime((2026, 12, 1, 13, 4, 33, 0, 0, -1)) + 0.25
+        rec = FrameRecorder(os.path.join(tempdir(), "dataset"))
+        name = rec.record(JPEG_FAKE, {"job": "Job"}, None, {"verdict": "ok"}, "m", 30.0, captured_at=captured)
+        self.assertEqual(os.path.basename(name), "20261201-130433-250.jpg")
 
     def test_evaluate_with_reference_ablation(self):
         seen = []

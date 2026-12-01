@@ -263,13 +263,13 @@ class Monitor:
                         stale_warned = True
                     continue
                 stale_warned = False
-                self._check(frame, status)
+                self._check(frame, status, ts)
         finally:
             self.camera.stop()
             if self.printer:
                 self.printer.stop()
 
-    def _check(self, frame: bytes, status: Dict[str, Any]) -> None:
+    def _check(self, frame: bytes, status: Dict[str, Any], captured_at: Optional[float] = None) -> None:
         with self.lock:
             ref = self.reference
         height = expected_height(ref, status.get("layer"), status.get("total_layers"), status.get("percent"))
@@ -287,7 +287,8 @@ class Monitor:
             f.write(frame)
         if self.recorder:
             try:
-                self.recorder.record(frame, status, ref.get("path") if ref else None, res, self.cfg["model"], dt)
+                self.recorder.record(frame, status, ref.get("path") if ref else None, res, self.cfg["model"], dt,
+                                     captured_at)
             except OSError as exc:
                 log.warning("Could not record frame: %s", exc)
         log.info("[layer %s/%s] %s %s (%.2f, %.1f s) - %s", status.get("layer"), status.get("total_layers"),
