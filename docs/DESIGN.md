@@ -178,7 +178,7 @@ What this shows, and what it does not:
 
 ## Limitations and next steps
 
-- **Recall is not yet measured.** The first labeled dataset contains only frames from a successful print (see [Evaluation](#evaluation)).
+- **Recall is poor on the first deliberate failures.** In three short failure tests on a 20 mm cube (air printing, detachment, spaghetti; see [TRAINING.md](TRAINING.md#8-test-c-spaghetti-and-all-three-tests-together-2026-12-01)), `gemma3:4b` answered `ok` on all 11 failure frames it analyzed, describing a "clearly visible" cube on an empty plate and calling spaghetti "normal". This is a small sample, but every failure was missed.
 - **Air printing.** Small models repeat the expected height given in the prompt instead of measuring it from the frame, so a missing part late in a print is not reliably detected. Comparing frames over time (next point) is the more promising route.
 - **Single-frame input.** The model sees one frame at a time. Feeding two frames a few minutes apart would make detachment and air printing much easier to detect.
 - **Distillation.** Once enough frames are labeled, a small image classifier could be trained on VLM-plus-human labels to get sub-second, lower-power checks, with the VLM kept for explanations. The plan, the failure-print tests and a first one-class anomaly prototype (39 ms per frame) are in [TRAINING.md](TRAINING.md).

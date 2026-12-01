@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import time
 import unittest
@@ -42,6 +43,18 @@ class FrameLoadingTest(unittest.TestCase):
         self.assertEqual([r["layer"] for r in ok], [1])
         both = anomaly.load_dataset(root, labels=("ok", "failure"))
         self.assertEqual([r["problem"] for r in both], ["", "spaghetti"])
+
+
+    def test_load_captures_with_labels(self):
+        root = tempdir()
+        with open(os.path.join(root, "index.csv"), "w", newline="") as f:
+            f.write("file,time,layer,total_layers,percent,state,stage,job,label,problem\n"
+                    "a.jpg,100,1,75,5,RUNNING,0,J,ok,\n"
+                    "b.jpg,110,50,75,70,PAUSE,0,J,skip,\n"
+                    "c.jpg,120,51,75,71,RUNNING,0,J,failure,air_printing\n")
+        self.assertEqual([r["path"][-5:] for r in anomaly.load_captures(root)], ["a.jpg"])
+        both = anomaly.load_captures(root, labels=("ok", "failure"))
+        self.assertEqual([(r["label"], r["problem"]) for r in both], [("ok", ""), ("failure", "air_printing")])
 
 
 class SplitTest(unittest.TestCase):
@@ -114,6 +127,45 @@ class ScorerTest(unittest.TestCase):
         self.assertEqual(anomaly.summarize([]), {"n": 0})
         s = anomaly.summarize([0.1, 0.2, 0.3])
         self.assertEqual((s["n"], s["min"], s["p50"], s["max"]), (3, 0.1, 0.2, 0.3))
+
+
+@unittest.skipUnless(np is not None, "numpy not installed (pip install -e '.[anomaly]')")
+class EvaluateLabeledTest(unittest.TestCase):
+    def test_rates_and_delays(self):
+        labels = ["ok"] * 6 + ["failure"] * 6
+        scores = [0.1, 0.5, 0.5, 0.5, 0.1, 0.1,   # one run of 3 flagged ok frames
+                  0.1, 0.5, 0.1, 0.5, 0.5, 0.5]   # first flag after 10 s, 3 in a row after 50 s
+        frames = [{"label": l, "time": 10.0 * i} for i, l in enumerate(labels)]
+        r = anomaly.evaluate_labeled(frames, np.array(scores), threshold=0.3, run=3)
+        json.dumps(r)  # plain Python types only
+        self.assertEqual((r["ok"]["flagged"], r["ok"]["flagged_rate"]), (3, 0.5))
+        self.assertEqual((r["failure"]["flagged"], r["failure"]["flagged_rate"]), (4, 0.6667))
+        self.assertEqual((r["seconds_to_first_flag"], r["seconds_to_alert"]), (10.0, 50.0))
+        self.assertEqual(r["ok_alerts"], 1)
+
+    def test_auroc(self):
+        self.assertEqual(anomaly.auroc([0.9, 0.8], [0.1, 0.2]), 1.0)
+        self.assertEqual(anomaly.auroc([0.1], [0.9]), 0.0)
+        self.assertEqual(anomaly.auroc([0.5], [0.5]), 0.5)
+        self.assertIsNone(anomaly.auroc([], [0.1]))
+
+    def test_extend_bank_recalibrates(self):
+        rng = np.random.default_rng(1)
+        good = rng.normal(0, 0.05, (100, 8)) + np.eye(8)[0]
+        s = anomaly.KnnScorer(k=3).fit(good, np.arange(100) * 10.0)
+        s.calibrate(0.99, 60.0)
+        new_part = rng.normal(0, 0.05, (50, 8)) + np.eye(8)[1]
+        self.assertTrue((s.score(new_part) > s.threshold).all())
+        t = anomaly.extend_bank(s, new_part[:40], 5000.0 + np.arange(40) * 10.0, exclude_within_s=60.0)
+        self.assertEqual(len(t.bank), 140)
+        self.assertEqual(t.meta["calibration_quantile"], 0.99)
+        self.assertLess(t.score(new_part[40:]).max(), s.score(new_part[40:]).min())
+        self.assertEqual(len(s.bank), 100)  # original untouched
+
+    def test_no_failures(self):
+        r = anomaly.evaluate_labeled([{"label": "ok", "time": 0.0}], [0.1], 0.3)
+        self.assertIsNone(r["seconds_to_alert"])
+        self.assertIsNone(r["failure"]["flagged_rate"])
 
 
 class FakeEmbedder:

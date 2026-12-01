@@ -19,6 +19,7 @@ Usage:
       --captures data/captures/bedside-phone-holder --dataset data/dataset \\
       --out data/anomaly
   python -m platesentry.anomaly score --model data/anomaly/model.npz frame1.jpg ...
+  python -m platesentry.anomaly evaluate --captures data/captures/test-a-air-printing
 
 `report` embeds all frames (cached in <out>/embeddings.npz), holds out
 contiguous time blocks, fits on the rest, and prints the score distribution on
@@ -72,15 +73,23 @@ def _int(value: Any) -> Optional[int]:
         return None
 
 
-def load_captures(root: str) -> List[Dict[str, Any]]:
-    """Frames listed in <root>/index.csv (file,time,layer,total_layers,percent). All are assumed ok."""
+def load_captures(root: str, labels: Sequence[str] = ("ok",)) -> List[Dict[str, Any]]:
+    """Frames listed in <root>/index.csv (file,time,layer,total_layers,percent[,label,problem]).
+
+    Without a label column every frame counts as "ok" (a capture of a good
+    print). With one, only rows whose label is in `labels` are returned.
+    """
     out = []
     with open(os.path.join(root, "index.csv"), newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
+            label = (row.get("label") or "ok").strip().lower() if "label" in row else "ok"
+            if label not in labels:
+                continue
             t = _int(row.get("time"))
             out.append({"path": os.path.join(root, row["file"]), "time": float(t) if t is not None
                         else _time_from_name(row["file"]), "layer": _int(row.get("layer")),
-                        "total_layers": _int(row.get("total_layers")), "label": "ok", "source": "captures"})
+                        "total_layers": _int(row.get("total_layers")), "label": label,
+                        "problem": (row.get("problem") or "").strip(), "source": "captures"})
     return out
 
 
@@ -339,6 +348,116 @@ def build_report(frames: List[Dict[str, Any]], emb: "np.ndarray", k: int = 5, qu
     return report, scorer
 
 
+def auroc(positive: Sequence[float], negative: Sequence[float]) -> Optional[float]:
+    """Probability that a random failure frame scores above a random ok frame (ties count half)."""
+    if not positive or not negative:
+        return None
+    pos = np.asarray(positive, dtype=np.float64)[:, None]
+    neg = np.asarray(negative, dtype=np.float64)[None, :]
+    return round(float((pos > neg).mean() + 0.5 * (pos == neg).mean()), 4)
+
+
+def extend_bank(scorer: KnnScorer, embeddings: "np.ndarray", times: Sequence[float],
+                exclude_within_s: float = 120.0) -> KnnScorer:
+    """A new scorer whose bank also holds `embeddings`, with the threshold
+    recalibrated the same way as the original (same quantile)."""
+    assert scorer.bank is not None and scorer.times is not None, "model saved without frame times"
+    out = KnnScorer(scorer.k).fit(np.vstack([scorer.bank, embeddings]),
+                                  np.concatenate([scorer.times, np.asarray(times, dtype=np.float64)]))
+    out.meta = dict(scorer.meta)
+    out.calibrate(float(scorer.meta.get("calibration_quantile", 0.99)), exclude_within_s)
+    return out
+
+
+def evaluate_labeled(frames: List[Dict[str, Any]], scores: Sequence[float], threshold: float,
+                     run: int = 3) -> Dict[str, Any]:
+    """Score statistics per label, flag rates, and the delay until the first
+    flag and the first `run` flags in a row after the first failure frame."""
+    scores = [float(x) for x in scores]
+    out: Dict[str, Any] = {"threshold": round(threshold, 5), "run": run}
+    for label in ("ok", "failure"):
+        s = [sc for f, sc in zip(frames, scores) if f["label"] == label]
+        flagged = int(sum(x > threshold for x in s))
+        out[label] = {"scores": summarize(s), "flagged": flagged,
+                      "flagged_rate": round(flagged / len(s), 4) if s else None}
+    order = sorted(range(len(frames)), key=lambda i: frames[i]["time"])
+    fail = [i for i in order if frames[i]["label"] == "failure"]
+    onset = frames[fail[0]]["time"] if fail else None
+    first = first_run = None
+    streak = 0
+    for i in order:
+        if onset is None or frames[i]["time"] < onset:
+            continue
+        hit = scores[i] > threshold
+        streak = streak + 1 if hit else 0
+        if hit and first is None:
+            first = frames[i]["time"] - onset
+        if streak >= run and first_run is None:
+            first_run = frames[i]["time"] - onset
+    out["seconds_to_first_flag"] = None if first is None else round(first, 1)
+    out["seconds_to_alert"] = None if first_run is None else round(first_run, 1)
+    # Runs of `run` flagged ok frames in a row: alerts the live rule would have raised on good frames.
+    streak, ok_alerts = 0, 0
+    for i in order:
+        if frames[i]["label"] != "ok":
+            continue
+        streak = streak + 1 if scores[i] > threshold else 0
+        if streak == run:
+            ok_alerts += 1
+    out["ok_alerts"] = ok_alerts
+    out["auroc"] = auroc([sc for f, sc in zip(frames, scores) if f["label"] == "failure"],
+                         [sc for f, sc in zip(frames, scores) if f["label"] == "ok"])
+    return out
+
+
+def _cmd_evaluate(args: argparse.Namespace) -> int:
+    scorer = KnnScorer.load(args.model)
+    assert scorer.threshold is not None, "model has no threshold; run report first"
+    model = scorer.meta.get("model") or DEFAULT_MODEL
+    frames: List[Dict[str, Any]] = []
+    for root in args.captures or []:
+        frames += load_captures(root, labels=("ok", "failure"))
+    if args.dataset:
+        frames += load_dataset(args.dataset, labels=("ok", "failure"))
+    frames = [f for f in frames if f["time"] is not None and os.path.isfile(f["path"])]
+    if args.job_after:
+        frames = [f for f in frames if f["time"] >= time.mktime(time.strptime(args.job_after, "%Y%m%d-%H%M%S"))]
+    if not frames:
+        print("No labeled frames", file=sys.stderr)
+        return 1
+    frames.sort(key=lambda f: f["time"])
+    emb = embed_cached(frames, os.path.join(args.out, "eval-embeddings.npz"), model)
+    bank_info: Dict[str, Any] = {"base_frames": int(len(scorer.bank))}
+    extra_emb, extra_times = [], []
+    for root in args.bank_extra or []:
+        good = [f for f in load_captures(root) if f["time"] is not None and os.path.isfile(f["path"])]
+        name = os.path.basename(os.path.normpath(root))
+        extra_emb.append(embed_cached(good, os.path.join(args.out, "bank-%s.npz" % name), model))
+        extra_times += [f["time"] for f in good]
+        bank_info[name] = len(good)
+    if args.self_bank_layers is not None:
+        own = [i for i, f in enumerate(frames)
+               if f["label"] == "ok" and f["layer"] is not None and f["layer"] <= args.self_bank_layers]
+        extra_emb.append(emb[own])
+        extra_times += [frames[i]["time"] for i in own]
+        bank_info["own_frames_up_to_layer_%d" % args.self_bank_layers] = len(own)
+        keep = [i for i in range(len(frames)) if i not in set(own)]
+        frames, emb = [frames[i] for i in keep], emb[keep]
+    if extra_emb:
+        scorer = extend_bank(scorer, np.vstack(extra_emb), extra_times)
+    scores = scorer.score(emb)
+    result = {"model": model, "frames": len(frames), "bank": bank_info, **evaluate_labeled(frames, scores, scorer.threshold, args.run),
+              "per_frame": [{"file": os.path.basename(f["path"]), "source": f["source"], "label": f["label"],
+                             "layer": f["layer"], "score": round(float(sc), 5)} for f, sc in zip(frames, scores)]}
+    os.makedirs(args.out, exist_ok=True)
+    path = os.path.join(args.out, "evaluate.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(result, fh, indent=2)
+    print(json.dumps({k: v for k, v in result.items() if k != "per_frame"}, indent=2))
+    print("Per-frame scores saved to", path)
+    return 0
+
+
 def _cmd_report(args: argparse.Namespace) -> int:
     frames: List[Dict[str, Any]] = []
     if args.captures:
@@ -387,8 +506,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     s = sub.add_parser("score", help="score image files with a saved model")
     s.add_argument("--model", default="data/anomaly/model.npz")
     s.add_argument("files", nargs="+")
+    e = sub.add_parser("evaluate", help="score labeled ok/failure frames with a saved model")
+    e.add_argument("--model", default="data/anomaly/model.npz")
+    e.add_argument("--captures", action="append", help="capture directory with label column (repeatable)")
+    e.add_argument("--dataset", help="record_frames dataset directory with labels.csv")
+    e.add_argument("--job-after", metavar="YYYYmmdd-HHMMSS", help="only frames at or after this time")
+    e.add_argument("--run", type=int, default=3, help="flags in a row for an alert (default 3)")
+    e.add_argument("--bank-extra", action="append", metavar="DIR",
+                   help="add the ok frames of another capture to the bank and recalibrate (repeatable)")
+    e.add_argument("--self-bank-layers", type=int, metavar="N",
+                   help="add the evaluated print's own ok frames up to layer N to the bank and leave them out "
+                        "of the evaluation (per-print reference)")
+    e.add_argument("--out", default="data/anomaly")
     args = ap.parse_args(argv)
-    return _cmd_report(args) if args.cmd == "report" else _cmd_score(args)
+    return {"report": _cmd_report, "score": _cmd_score, "evaluate": _cmd_evaluate}[args.cmd](args)
 
 
 if __name__ == "__main__":
