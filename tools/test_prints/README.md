@@ -53,7 +53,9 @@ platesentry --overlay data/dataset
 platesentry --overlay data/captures/<folder> --reference data/jobs/<job>.3mf
 ```
 
-On every frame the blue outline is the plate at the current bed height, orange the parts' footprints, yellow each part's padded box and green the crop sent to the model. The strands of a failed part must be inside the green box.
+On every frame the blue outline is the plate at the current bed height, orange the parts' footprints, yellow each part's padded box and green the automatic crop. The strands of a failed part must be inside the green box.
+
+With the default `"auto_crop": "when_needed"` and a manual `crop` set, the monitor uses the automatic crop only when a part is outside the manual one, as in tests F and G; the web UI shows which one it used (`crop: manual` or `crop: auto`). To test the automatic crop on centred parts too (test E), set `"auto_crop": "always"`.
 
 ## Calibrating the camera
 

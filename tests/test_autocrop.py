@@ -175,7 +175,33 @@ class AutoCropTest(unittest.TestCase):
         self.assertEqual(CropPlanner({"auto_crop": False}).plan(frame, ref, 50), ([None], "whole frame"))
         other = {"geometry": dict(ref["geometry"], printer_model="Unknown printer")}
         self.assertEqual(CropPlanner({"auto_crop": True}).plan(frame, other, 50), ([None], "whole frame"))
-        self.assertEqual(CropPlanner({}).plan(frame, ref, 50), ([None], "whole frame"))  # off by default
+        self.assertEqual(CropPlanner({"auto_crop": "off"}).plan(frame, ref, 50), ([None], "whole frame"))
+
+    def test_when_needed_keeps_the_manual_crop_while_it_holds_the_parts(self):
+        frame = jpeg()
+        fixed = [0.28, 0.19, 0.78, 1.0]
+        middle = {"geometry": self.geometry((118, 118, 138, 138))}
+        corner = {"geometry": self.geometry((5, 230, 25, 250))}
+        planner = CropPlanner({"crop": fixed})  # "when_needed" is the default
+        self.assertEqual(planner.mode, "when_needed")
+        self.assertEqual(planner.plan(frame, middle, 50), ([fixed], "manual"))
+        crops, source = planner.plan(frame, corner, 50)
+        self.assertEqual(source, "auto")
+        self.assertNotEqual(crops, [fixed])
+        # Without a manual crop the automatic one is used, not the whole frame.
+        self.assertEqual(CropPlanner({}).plan(frame, middle, 50)[1], "auto")
+        # A part not printed yet does not need to be covered.
+        later = {"geometry": self.geometry((118, 118, 138, 138), (5, 230, 25, 250))}
+        later["geometry"]["parts"][1]["z_min"] = 30.0
+        later["geometry"]["layer_z"] = [round(0.2 * i, 1) for i in range(1, 151)]  # layer 50 = 10 mm
+        self.assertEqual(planner.plan(frame, later, 50), ([fixed], "manual"))
+
+    def test_crop_mode_values(self):
+        from platesentry.autocrop import crop_mode
+        self.assertEqual([crop_mode(v) for v in (True, False, None, "Always", "off", "when_needed")],
+                         ["always", "off", "off", "always", "off", "when_needed"])
+        with self.assertRaises(ValueError):
+            crop_mode("sometimes")
 
 
 class GroupStreakTest(unittest.TestCase):

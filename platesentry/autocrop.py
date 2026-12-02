@@ -22,7 +22,35 @@ DEFAULTS = {
     "merge_max_width": 0.6,     # parts share a crop while it is at most this fraction of the frame width ...
     "merge_min_fill": 0.3,      # ... and the parts' own boxes fill at least this fraction of it
     "max_groups": 3,            # more groups than this: one crop around all parts
+    "cover_pad_mm": 3.0,        # "when_needed": the manual crop is kept while it holds every part plus this margin
+                                # (3 mm is about the calibration's 8 px error near the plate centre)
 }
+
+MODES = ("off", "when_needed", "always")
+
+
+def crop_mode(value: Any) -> str:
+    """The `auto_crop` setting as "off", "when_needed" or "always" (true/false are accepted too)."""
+    if value is True:
+        return "always"
+    if value is False or value is None:
+        return "off"
+    value = str(value).strip().lower()
+    if value not in MODES:
+        raise ValueError("auto_crop must be one of %s, true or false" % ", ".join(MODES))
+    return value
+
+
+def covers(crop: Sequence[float], boxes: List[Box], width: int, height: int) -> bool:
+    """True if the crop (fractions of the frame) holds every box (pixels), each clipped to the frame first."""
+    l, t, r, b = crop[0] * width, crop[1] * height, crop[2] * width, crop[3] * height
+    for bl, bt, br, bb in boxes:
+        bl, bt, br, bb = max(bl, 0), max(bt, 0), min(br, width), min(bb, height)
+        if br <= bl or bb <= bt:
+            continue  # outside the frame: no crop can show it
+        if bl < l - 1 or bt < t - 1 or br > r + 1 or bb > b + 1:
+            return False
+    return True
 
 
 def _project_box(cam: CameraModel, bbox: Sequence[float], z_lo: float, z_hi: float, z_now: float,
@@ -160,14 +188,23 @@ def _jpeg_size(jpeg: bytes) -> Optional[Tuple[int, int]]:
 
 
 class CropPlanner:
-    """Chooses the crops for a frame: automatic, else the manual `crop` from the config, else the whole frame.
+    """Chooses the crops for a frame from the `auto_crop` mode:
 
-    `plan()` returns (crops, source) with source "auto", "manual" or "whole frame" and crops a list of boxes
-    (one per group of parts; [None] = whole frame).
+    - "when_needed" (default): the manual `crop` while it holds every part printed so far, else the automatic crop.
+      The manual crop's false flags on the recorded prints were lower (docs/DESIGN.md, "Third results"), and the
+      automatic one is only needed for parts it cannot see (near the plate's edges, far apart). Without a manual
+      crop, the automatic one.
+    - "always": the automatic crop.
+    - "off": the manual crop.
+
+    When the automatic crop is not possible (no 3MF geometry, no camera calibration), the manual crop is used, and
+    without one the whole frame. `plan()` returns (crops, source) with source "auto", "manual" or "whole frame"
+    and crops a list of boxes (one per group of parts; [None] = whole frame).
     """
 
     def __init__(self, cfg: Dict[str, Any]):
-        self.enabled = bool(cfg.get("auto_crop", False))
+        self.mode = crop_mode(cfg.get("auto_crop", "when_needed"))
+        self.enabled = self.mode != "off"
         self.manual = cfg.get("crop") or None
         self.calibration = cfg.get("camera_calibration") or None
         self.cfg = {"pad_mm": cfg.get("crop_pad_mm", DEFAULTS["pad_mm"]),
@@ -197,6 +234,13 @@ class CropPlanner:
             size = _jpeg_size(jpeg) if cam else None
             if cam and size:
                 z_now = layer_height_mm(reference, layer, total_layers, percent)
+                if self.mode == "when_needed" and self.manual:
+                    sx, sy = size[0] / cam.width, size[1] / cam.height
+                    parts = part_boxes(geometry, cam, z_now, dict(self.cfg, pad_mm=DEFAULTS["cover_pad_mm"]))
+                    boxes = [(p["box"][0] * sx, p["box"][1] * sy, p["box"][2] * sx, p["box"][3] * sy)
+                             for p in parts]
+                    if covers(self.manual, boxes, size[0], size[1]):
+                        return [list(self.manual)], "manual"
                 crops = crops_for(geometry, cam, z_now, size, self.cfg)
                 if crops:
                     return crops, "auto"

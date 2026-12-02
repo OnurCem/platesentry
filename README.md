@@ -26,7 +26,7 @@ flowchart LR
 - **Zero-shot vision-language model, run locally.** No training data and no cloud API; any Ollama vision model can be used (default `gemma3:4b`).
 - **The model observes, the code decides.** The model is asked only what is on the plate (a description, "is there a solid part?", "are there loose tangled strands?") as JSON at temperature 0. Loose strands make a frame a failure; no part seen makes it `uncertain`. When `gemma3:4b` had to choose the verdict itself, it described the strands and still answered `ok`.
 - **No job context in the prompt.** The job's 3MF is pulled from the printer for the web UI, but its preview and the expected height are not shown to the model: a small model copies them into its answer ("the cube is clearly visible") instead of reading the frame.
-- **Cropped to the plate.** Only the part of the frame where parts are printed is sent, so small parts and thin strands are not lost when the model shrinks the image. An experimental automatic crop follows the job's parts and the bed from the 3MF and a calibrated camera model.
+- **Cropped to the plate.** Only the part of the frame where parts are printed is sent, so small parts and thin strands are not lost when the model shrinks the image. When a part is outside the manual crop (near the plate's edges, or parts far apart), an automatic crop follows the job's parts and the bed, from the 3MF and a calibrated camera model.
 - **Gated by the printer's state machine.** No analysis during heating, leveling or the first layers.
 - **Temporal filtering.** N failures in a row are needed before an alert, which trades a few minutes of delay for far fewer false alarms.
 - **Measurable.** Frames can be recorded, labeled and replayed through several models to compare precision, recall and latency ([evaluation](#evaluation)).
@@ -162,15 +162,21 @@ The model shrinks every image to about 900 × 900 pixels, so on a whole 1280 × 
 "crop": [0.28, 0.19, 0.78, 1.0]
 ```
 
-The bottom stays at `1.0` because on a P1S the bed moves down as the print grows. Anything outside the crop is not checked, so make it wider if you place parts near the edges.
+The bottom stays at `1.0` because on a P1S the bed moves down as the print grows. A fixed crop like this one only sees parts near the middle of the plate; for parts outside it, PlateSentry switches to the automatic crop.
 
-**Automatic crop (experimental, `"auto_crop": true`).** PlateSentry can also find the crop on its own, so it follows parts anywhere on the plate:
+**Automatic crop.** PlateSentry can also find the crop on its own, so it follows parts anywhere on the plate:
 
 1. **Where the parts are** comes from the job's 3MF (downloaded for the reference, so `serial` and `use_reference` are needed): the extrusion moves in its gcode give every part's footprint, overhangs and floating islands included, and the height of every layer.
 2. **Where that is in the frame** comes from a camera calibration: a model of the camera's position and wide-angle lens that turns a point on the plate into a pixel. The bed moves down as the print grows while the camera stays put, so the plate under a part drops towards the bottom of the frame and its top stays just under the nozzle; the crop follows that layer by layer. A calibration for the **P1S** (and P1P, same camera mount) is included.
 3. Each part gets a margin of `crop_pad_mm` (12 mm) for strands next to it, from the plate up to a little above its printed height. Parts close together share one crop. Parts far apart, for example in opposite corners, get one crop each, and the monitor checks one per call, in turn, so a check still takes one model call (~15 s); a crop that shows a failure is checked again next, and an alert needs `failures_to_alert` failures in a row on the same crop.
 
-If the automatic crop is not possible (no 3MF, no calibration for the printer), the manual `crop` is used, and without it the whole frame. The automatic crop places its boxes correctly on every recorded frame and catches the same 7 of 11 failure frames as the manual crop, but on the 100 mm test print it flagged 20 of 144 good frames (2 false alerts) against 5 with the manual crop, so it is off by default for now ([details](docs/DESIGN.md#third-results-automatic-crop)).
+`auto_crop` chooses between the two:
+
+- `"when_needed"` (default): the manual `crop` while every part printed so far is inside it, else the automatic crop. Without a manual `crop`, always the automatic crop.
+- `"always"`: always the automatic crop.
+- `"off"`: always the manual `crop`, or the whole frame without one.
+
+The default keeps the manual crop where it works because it gave fewer false flags: both catch the same 7 of 11 failure frames, but on the 100 mm test print the automatic crop flagged 20 of 144 good frames (2 false alerts) against 5 with the manual crop ([details](docs/DESIGN.md#third-results-automatic-crop)). If the automatic crop is not possible (no 3MF, no calibration for the printer), the manual `crop` is used, and without it the whole frame.
 
 The web UI shows which crop is in use next to the model name. To see the crops on your own frames (recorded with `record_frames`, or 10 s captures from `tools/capture_frames.py`):
 
@@ -199,8 +205,8 @@ Flagged frames are saved in `data/alerts/`, the latest analyzed frame in `data/l
 | `failures_to_alert` | `3` | Failures in a row before alerting |
 | `min_confidence` | `0.6` | Minimum model confidence to count a failure |
 | `use_reference` | `true` | Download the job's 3MF and show its preview in the web UI. It is not sent to the model (see [Results](#results)) |
-| `auto_crop` | `false` | Crop the frame to the job's parts, from the 3MF and the camera calibration. Experimental, see [Cropping the frame](#cropping-the-frame) |
-| `crop` | `null` | Manual crop when the automatic one is off or not possible: `[left, top, right, bottom]` as fractions of the frame; `null` = whole frame |
+| `auto_crop` | `"when_needed"` | Crop the frame to the job's parts, from the 3MF and the camera calibration: `"when_needed"` (when a part is outside the manual `crop`, or there is none), `"always"` or `"off"`. See [Cropping the frame](#cropping-the-frame) |
+| `crop` | `null` | Manual crop: `[left, top, right, bottom]` as fractions of the frame; `null` = whole frame |
 | `camera_calibration` | `null` | Your own camera calibration JSON (`tools/calibrate_camera.py`); `null` = the one included for your printer model |
 | `crop_pad_mm` | `12` | Margin around each part, in mm, for strands next to it |
 | `crop_max_groups` | `3` | Parts far apart are checked one crop at a time; with more groups than this, one crop covers them all |
